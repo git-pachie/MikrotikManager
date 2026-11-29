@@ -92,7 +92,15 @@
     <div class="detail-alert">This customer is waiting for Manager approval. No PPPoE account exists on the router yet. The request is listed under <a href="/approvals">Pending Approvals</a> and on the <a href="/pppoe/@d.Id">PPPoE account</a> page.</div>
 }
 <div class="detail-kpis">
-    <div class="panel detail-kpi"><span>PPPoE Username</span><strong>@d.PppoeUsername</strong><small>Router secret: @secretText</small></div>
+    <div class="panel detail-kpi">
+        <span>PPPoE Username</span>
+        <strong>@d.PppoeUsername</strong>
+        <small>Router secret: @secretText</small>
+        @if (!d.PppoeDeleted)
+        {
+            <div><a class="text-action" href="/pppoe/@d.Id#request-history">View Request History</a></div>
+        }
+    </div>
     <div class="panel detail-kpi"><span>Internet Plan</span><strong>@d.PlanName</strong><small>@(rs is { Reachable: true, SecretFound: true } ? $"Router profile: {rs.ActualProfile ?? "not set"}" : "Used as the PPP profile on the router")</small></div>
     <div class="panel detail-kpi"><span>NAP Assignment</span><strong>@d.NapBox</strong><small>@(d.NapBox == "UNKNOWN" ? "Not mapped to a NAP box" : "Assigned subscriber")</small></div>
     <div class="panel detail-kpi"><span>ONU Serial</span><strong>@CustomerDetailViewModel.OrDash(d.OnuSerial)</strong><small>@(string.IsNullOrWhiteSpace(d.OnuSerial) ? "No device recorded" : "Current device record")</small></div>
@@ -208,10 +216,12 @@
                 <div class="traffic-download">
                     <dt><svg class="icon" aria-hidden="true"><use href="#download" /></svg>Download</dt>
                     <dd data-download>—</dd>
+                    <dd class="traffic-peak">5-minute peak <strong data-download-peak>—</strong></dd>
                 </div>
                 <div class="traffic-upload">
                     <dt><svg class="icon" aria-hidden="true"><use href="#upload" /></svg>Upload</dt>
                     <dd data-upload>—</dd>
+                    <dd class="traffic-peak">5-minute peak <strong data-upload-peak>—</strong></dd>
                 </div>
             </dl>
             <canvas role="img" aria-label="Line chart of download and upload traffic over the last 5 minutes, in Mbps" aria-describedby="traffic-status"></canvas>

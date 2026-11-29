@@ -32,7 +32,7 @@
     <div class="module-head">
         <h2>PPPoE Accounts</h2>
         <div class="heading-actions">
-            <a class="btn btn-outline" href="@($"{Context.Request.Path}{Context.Request.QueryString}")">Refresh Sessions</a>
+            <a class="btn btn-outline" href="@($"{Context.Request.Path}{Context.Request.QueryString}")">Refresh Router Status</a>
             @if (User.IsInRole("Manager"))
             {
                 <a class="btn btn-outline" href="/pppoe/import">Import Accounts</a>
@@ -41,11 +41,11 @@
     </div>
     @if (data.SessionRouterMode == "Mock")
     {
-        <p class="module-note">Session status comes from the mock router.</p>
+        <p class="module-note">Account and session checks use the mock router.</p>
     }
     @if (data.Items.Count > 0 && data.Items.All(a => a.SessionConnected is null))
     {
-        <p class="detail-alert" role="status">Session status is unavailable. Refresh Sessions to check the router again.</p>
+        <p class="detail-alert" role="status">Session status is unavailable. Refresh Router Status to try again.</p>
     }
     <form class="filters pppoe-filters" id="filters" method="get" action="/pppoe">
         @if (Model.SortBy is not null)
@@ -102,7 +102,7 @@
                 @if (data.Items.Count == 0)
                 {
                     <tr><td colspan="7" class="pppoe-list-empty" role="status">@(data.SessionFilterUnavailable
-                        ? "Session data is unavailable. Refresh Sessions to try again."
+                        ? "Session data is unavailable. Refresh Router Status to try again."
                         : "No matching PPPoE accounts found.")</td></tr>
                 }
                 @foreach (var a in data.Items)
@@ -131,9 +131,17 @@
                                 <span class="pill pending">@PppoeLabels.Operation(a.PendingOperation) requested</span>
                             }
                         </td>
-                        <td><span class="pill unknown" title="Changes are sent to MikroTik once the router connection exists">@PppoeLabels.Router(a.RouterSyncStatus)</span></td>
+                        <td><span class="pill @PppoeLabels.RouterPill(a.RouterStatus ?? "Unavailable")">@PppoeLabels.Router(a.RouterStatus ?? "Unavailable")</span></td>
                         <td>
                             <a class="btn btn-primary" href="/pppoe/@a.CustomerId">View</a>
+                            @if (a.RecreateConcurrencyStamp is { } stamp)
+                            {
+                                <form method="post" asp-controller="Pppoe" asp-action="Recreate" asp-route-id="@a.CustomerId" class="d-inline"
+                                      data-confirm="Re-create @a.PppoeUsername on the router using the saved account settings?">
+                                    <input type="hidden" name="concurrencyStamp" value="@stamp">
+                                    <button type="submit" class="btn btn-outline">Re-create</button>
+                                </form>
+                            }
                             @if (a.CanDelete)
                             {
                                 <a class="btn btn-danger-outline" href="/pppoe/@a.CustomerId/delete" aria-label="Delete @a.PppoeUsername">Delete</a>
@@ -173,5 +181,5 @@
 </section>
 <section class="panel module-panel">
     <div class="module-head"><h2>Provisioning Rules</h2></div>
-    <p>Disable an enabled account before editing its PPPoE details. Disabling and re-enabling require Manager approval. Netora sends approved changes to MikroTik and displays the router result. Termination disables the PPPoE secret and preserves customer history.</p>
+    <p>The Router column compares the saved account with the router each time this page loads. Managers can re-create a missing account or delete its PPPoE record. Termination disables the PPPoE secret and preserves customer history.</p>
 </section>

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Netora.Application.Approvals;
+using Netora.Application.Pppoe;
 using Netora.Application.Router;
 using Netora.Application.Settings;
 using Netora.Domain.Approvals;
@@ -186,10 +187,10 @@ public class RouterTests
         return (r, await db.Customers.SingleAsync(x => x.Id == r.CustomerId));
     }
 
-    private static async Task<ProvisioningResult> ProvisionAsync(TestDb t, FakeRouter router, long id)
+    private static async Task<ProvisioningResult> ProvisionAsync(TestDb t, FakeRouter router, long id, bool recreateMissing = false)
     {
         await using var db = t.NewContext();
-        return await Provisioner(db, router).ProvisionAsync(id, "manager-id", "manager01", default);
+        return await Provisioner(db, router).ProvisionAsync(id, "manager-id", "manager01", default, recreateMissing);
     }
 
     private static void SetPassword(Customer c) => c.PppoePasswordProtected = new PppoePasswordProtector(Keys).Protect("Secret#123");
@@ -304,6 +305,82 @@ public class RouterTests
 
         Assert.Equal("Succeeded", (await ProvisionAsync(t, router, id)).Status);
         Assert.Equal("Fiber 300 Mbps", router.Secrets.Single().Profile);
+    }
+
+    [Fact]
+    public async Task Failed_plan_change_can_explicitly_recreate_a_missing_secret_from_saved_settings()
+    {
+        var t = new TestDb(); var ids = t.Seed();
+        var router = new FakeRouter();
+        router.AddProfile("Fiber 300 Mbps");
+        var stale = router.Add("another_account", "default");
+        var id = await ApprovedAsync(t, ids.Normal, ApprovalOperation.ChangePlan, c =>
+        {
+            SetPassword(c);
+            c.RouterSecretId = stale.Id;
+            c.PlanId = t.PlanIds["Fiber 300 Mbps"];
+            c.PppoeLocalAddress = "10.0.0.1";
+            c.PppoeRemoteAddress = "10.0.0.42";
+        });
+
+        Assert.Equal("Failed", (await ProvisionAsync(t, router, id)).Status);
+        Assert.Equal(0, router.Creates);
+        Assert.Equal(0, router.Updates);
+        Assert.Equal("Succeeded", (await ProvisionAsync(t, router, id, recreateMissing: true)).Status);
+        var secret = Assert.Single(router.Secrets, s => s.Name == "maria_santos");
+        Assert.Equal(("Fiber 300 Mbps", "Secret#123", "10.0.0.1", "10.0.0.42", false),
+            (secret.Profile, secret.Password, secret.LocalAddress, secret.RemoteAddress, secret.Disabled));
+        Assert.Equal(secret.Id, (await LoadAsync(t, id)).Customer.RouterSecretId);
+        Assert.Contains(stale, router.Secrets);
+        Assert.Equal("Succeeded", (await ProvisionAsync(t, router, id, recreateMissing: true)).Status);
+        Assert.Equal(1, router.Creates);
+    }
+
+    [Fact]
+    public async Task Recreating_a_missing_secret_never_updates_a_secret_that_has_reappeared()
+    {
+        var t = new TestDb(); var ids = t.Seed();
+        var router = new FakeRouter();
+        var id = await ApprovedAsync(t, ids.Normal, ApprovalOperation.ChangePlan, SetPassword);
+        Assert.Equal("Failed", (await ProvisionAsync(t, router, id)).Status);
+        var existing = router.Add("maria_santos", "default");
+
+        var result = await ProvisionAsync(t, router, id, recreateMissing: true);
+        Assert.Contains("already exists", result.Error);
+        Assert.Equal(existing, Assert.Single(router.Secrets));
+        Assert.Equal(0, router.Creates);
+        Assert.Equal(0, router.Updates);
+    }
+
+    [Fact]
+    public async Task Manager_can_recreate_missing_disabled_account_without_a_plan_change_request()
+    {
+        using var t = new TestDb();
+        var ids = t.Seed();
+        await using var db = t.NewContext();
+        var customer = await db.Customers.SingleAsync(x => x.Id == ids.Normal);
+        customer.Status = CustomerStatus.Disabled;
+        customer.PppoePasswordProtected = t.Passwords.Protect("Secret#123");
+        await db.SaveChangesAsync();
+        var router = new FakeRouter();
+        router.AddProfile("Fiber 100 Mbps");
+        var provisioner = new RouterProvisioner(db, router, t.Passwords, NullLogger<RouterProvisioner>.Instance);
+        var commands = t.PppoeCommands(db, provisioner);
+        var input = new RecreatePppoeRequest(customer.ConcurrencyStamp);
+
+        Assert.Equal(PppoeOutcome.Forbidden, (await commands.RecreateAsync(customer.Id, input, TestDb.Staff, default)).Outcome);
+        Assert.Equal(PppoeOutcome.Conflict, (await commands.RecreateAsync(customer.Id, new("stale"), TestDb.Manager, default)).Outcome);
+        var result = await commands.RecreateAsync(customer.Id, input, TestDb.Manager, default);
+
+        Assert.Equal(PppoeOutcome.Ok, result.Outcome);
+        Assert.Equal("RecreatePppoe", result.Request!.Operation);
+        Assert.Equal("Succeeded", result.Request.ProvisioningStatus);
+        var secret = Assert.Single(router.Secrets);
+        Assert.Equal("Fiber 100 Mbps", secret.Profile);
+        Assert.True(secret.Disabled);
+        Assert.Equal(secret.Id, (await LoadAsync(t, result.Request.Id)).Customer.RouterSecretId);
+        Assert.Equal(PppoeOutcome.Conflict, (await commands.RecreateAsync(customer.Id, input, TestDb.Manager, default)).Outcome);
+        Assert.Single(router.Secrets);
     }
 
     [Fact]

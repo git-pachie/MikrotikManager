@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "Netora.UsageWorker": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}

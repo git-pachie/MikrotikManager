@@ -96,7 +96,7 @@ public interface IApprovalCommands
     Task<PppoeResult> DecideAsync(long requestId, DecidePppoeRequest decision, CustomerActor actor, CancellationToken cancellationToken);
 
     /// <summary>Manager only: sends an approved request whose router status is Not sent or Failed again (04.05).</summary>
-    Task<RetryResult> RetryAsync(long requestId, CustomerActor actor, CancellationToken cancellationToken);
+    Task<RetryResult> RetryAsync(long requestId, CustomerActor actor, CancellationToken cancellationToken, bool recreateMissing = false);
 }
 
 public enum RetryOutcome { Ok, Forbidden, NotFound, NotRetryable }

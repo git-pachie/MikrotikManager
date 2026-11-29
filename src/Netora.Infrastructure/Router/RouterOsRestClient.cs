@@ -35,7 +35,7 @@ internal sealed partial class RouterOsRestClient(
 
     public async Task<IReadOnlyList<RouterSecret>> ListSecretsAsync(CancellationToken cancellationToken, bool includePasswords = true)
     {
-        var path = includePasswords ? "ppp/secret" : "ppp/secret?.proplist=.id,name,comment";
+        var path = includePasswords ? "ppp/secret" : "ppp/secret?.proplist=.id,name,comment,profile,disabled,remote-address,local-address,service";
         var list = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
         if (list.ValueKind != JsonValueKind.Array)
             throw new RouterException(RouterErrorKind.Rejected, "The router returned an unexpected PPP secret list.");
@@ -87,6 +87,58 @@ internal sealed partial class RouterOsRestClient(
 
     public Task<IReadOnlyList<RouterActiveSession>> ListActivePppoeSessionsAsync(CancellationToken cancellationToken)
         => ReadSessionsAsync("", cancellationToken);
+
+    internal async Task<RouterUsageSnapshot> ReadPppoeUsageSnapshotAsync(CancellationToken cancellationToken)
+    {
+        var bindings = await SendAsync(HttpMethod.Get, "interface/pppoe-server?running=true&.proplist=.id,name,user,running",
+            null, cancellationToken);
+        var interfaces = await SendAsync(HttpMethod.Get,
+            "interface?type=pppoe-in&running=true&.proplist=.id,name,running,type,last-link-up-time,link-downs,tx-byte,rx-byte",
+            null, cancellationToken);
+        return ParsePppoeUsageSnapshot(bindings, interfaces);
+    }
+
+    internal static RouterUsageSnapshot ParsePppoeUsageSnapshot(JsonElement bindings, JsonElement interfaces)
+    {
+        if (bindings.ValueKind != JsonValueKind.Array || interfaces.ValueKind != JsonValueKind.Array)
+            throw new RouterException(RouterErrorKind.Rejected, "The router returned an unexpected PPPoE counter snapshot.");
+
+        var byName = interfaces.EnumerateArray()
+            .Where(row => Str(row, "type") == "pppoe-in" && Str(row, "running") == "true")
+            .ToLookup(row => Str(row, "name"), StringComparer.Ordinal);
+        var counters = new List<RouterUsageCounter>();
+        var matchedKeys = new HashSet<string>(StringComparer.Ordinal);
+        var skipped = 0;
+        foreach (var binding in bindings.EnumerateArray())
+        {
+            if (Str(binding, "running") == "false") continue;
+            var name = Str(binding, "name");
+            var user = Str(binding, "user");
+            var matches = byName[name];
+            var row = matches.FirstOrDefault();
+            var linkUp = Str(row, "last-link-up-time");
+            var linkDowns = Str(row, "link-downs");
+            var id = Str(row, ".id");
+            if (Str(binding, "running") != "true" || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(user) || user.Length > 256
+                || matches.Skip(1).Any() || id is null || !IdPattern().IsMatch(id) || id != Str(binding, ".id")
+                || string.IsNullOrWhiteSpace(linkUp) || string.IsNullOrWhiteSpace(linkDowns)
+                || !ulong.TryParse(Str(row, "tx-byte"), NumberStyles.None, CultureInfo.InvariantCulture, out var download)
+                || !ulong.TryParse(Str(row, "rx-byte"), NumberStyles.None, CultureInfo.InvariantCulture, out var upload))
+            {
+                skipped++;
+                continue;
+            }
+
+            var connectionKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{id}:{linkUp}:{linkDowns}")));
+            if (!matchedKeys.Add(connectionKey))
+                throw new RouterException(RouterErrorKind.Rejected, "The router returned duplicate PPPoE interfaces.");
+            counters.Add(new RouterUsageCounter(user, connectionKey, upload, download));
+        }
+
+        // A session can also appear after the bindings read. Record the incomplete snapshot in either direction.
+        skipped = Math.Max(skipped, byName.Sum(group => group.Count()) - counters.Count);
+        return new RouterUsageSnapshot(counters, skipped);
+    }
 
     public async Task<PppoeTrafficCounters?> ReadPppoeTrafficAsync(string name, CancellationToken cancellationToken)
     {
@@ -339,3 +391,6 @@ internal sealed partial class RouterOsRestClient(
     [GeneratedRegex(@"^\*[0-9A-Fa-f]{1,16}$")]
     private static partial Regex IdPattern();
 }
+
+internal sealed record RouterUsageCounter(string Username, string ConnectionKey, decimal UploadBytes, decimal DownloadBytes);
+internal sealed record RouterUsageSnapshot(IReadOnlyList<RouterUsageCounter> Counters, int SkippedInterfaces);

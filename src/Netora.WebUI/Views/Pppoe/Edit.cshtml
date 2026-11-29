@@ -7,6 +7,7 @@
     var pending = d.PendingRequest;
     var readOnly = !d.CanEdit;
     var lockService = readOnly || d.ServiceFieldsLocked;
+    var routerStatus = d.RouterStatus ?? "Unavailable";
 }
 <div class="detail-breadcrumb">
     <a href="/pppoe">PPPoE Management</a><span> / </span><strong>@d.PppoeUsername</strong>
@@ -20,6 +21,14 @@
         </div>
     </div>
     <div class="heading-actions">
+        @if (d.CanDelete && routerStatus == "Missing" && d.AccountState is ("Enabled" or "Disabled"))
+        {
+            <form method="post" asp-controller="Pppoe" asp-action="Recreate" asp-route-id="@d.CustomerId"
+                  data-confirm="Re-create @d.PppoeUsername on the router using the saved account settings?">
+                <input type="hidden" name="concurrencyStamp" value="@d.ConcurrencyStamp">
+                <button type="submit" class="btn btn-primary">Re-create on Router</button>
+            </form>
+        }
         @if (d.CanDelete)
         {
             <a class="btn btn-danger-outline" href="/pppoe/@d.CustomerId/delete">Delete Account</a>
@@ -52,7 +61,7 @@
         </div>
     </div>
     <div class="module-actions">
-        <a class="btn btn-outline" href="/pppoe/@d.CustomerId">Refresh Session</a>
+        <a class="btn btn-outline" href="/pppoe/@d.CustomerId">Refresh Router Status</a>
         @if (Model.IsManager && d.Session is { Connected: true, DisconnectReference: { } reference })
         {
             <form method="post" asp-controller="Pppoe" asp-action="Disconnect" asp-route-id="@d.CustomerId"
@@ -69,7 +78,7 @@
         <h2>Account State</h2>
         <div class="detail-tags">
             <span class="pill @PppoeLabels.StatePill(d.AccountState)">@PppoeLabels.State(d.AccountState)</span>
-            <span class="pill unknown" title="Changes are sent to MikroTik once the router connection exists">Router: @PppoeLabels.Router(d.RouterSyncStatus)</span>
+            <span class="pill @PppoeLabels.RouterPill(routerStatus)">Router: @PppoeLabels.Router(routerStatus)</span>
         </div>
     </div>
 
@@ -243,8 +252,8 @@
     </section>
 </form>
 
-<section class="panel module-panel">
-    <div class="module-head"><h2>Request History</h2></div>
+<section class="panel module-panel" id="request-history" aria-labelledby="request-history-heading">
+    <div class="module-head"><h2 id="request-history-heading">Request History</h2></div>
     @if (d.RecentRequests.Count == 0)
     {
         <div class="detail-empty">No requests yet.</div>

@@ -99,7 +99,8 @@ public interface IRouterProvisioner
     /// Idempotent: a request that already succeeded is not sent again, and the router is set to the desired state
     /// rather than replaying a change. Never throws for router problems; they are recorded as Failed.
     /// </summary>
-    Task<ProvisioningResult> ProvisionAsync(long requestId, string actorUserId, string actorUserName, CancellationToken cancellationToken);
+    Task<ProvisioningResult> ProvisionAsync(long requestId, string actorUserId, string actorUserName, CancellationToken cancellationToken,
+        bool recreateMissing = false);
 }
 
 public sealed record ProvisioningResult(string Status, string? Error, int Attempts);

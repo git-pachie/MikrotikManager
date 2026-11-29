@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Netora.Application.Auth;
 using Netora.Application.Common;
 using Netora.Application.Pppoe;
 using Netora.WebUI.Models;
@@ -72,6 +74,26 @@ public class PppoeController(INetoraApiClient apiClient) : Controller
         return Redirect(DeleteReturnPath(id, from));
     }
 
+    [HttpPost("/pppoe/{id:int}/recreate")]
+    public async Task<IActionResult> Recreate(int id, string? concurrencyStamp, CancellationToken cancellationToken)
+    {
+        if (!User.IsInRole("Manager")) return Forbid();
+        var result = await apiClient.RecreatePppoeAccountAsync(id, new(concurrencyStamp ?? string.Empty), cancellationToken);
+        if (result.Error?.Code == "not_found") return NotFoundPage();
+        if (result.Success && result.Data is { } recovery)
+        {
+            if (recovery.ProvisioningStatus != "Succeeded")
+                return Redirect($"/approvals/{recovery.Id}");
+
+            TempData[CustomersController.ToastKey] = "PPPoE account re-created on the router.";
+        }
+        else
+        {
+            TempData[CustomersController.ErrorKey] = Message(result.Error);
+        }
+        return Redirect("/pppoe");
+    }
+
     private static string DeleteReturnPath(int id, string? from, bool completed = false) => from switch
     {
         "customers" => "/customers",
@@ -113,15 +135,16 @@ public class PppoeController(INetoraApiClient apiClient) : Controller
     }
 
     [HttpGet("/pppoe/import")]
+    [Authorize(Roles = Roles.Manager)]
     public async Task<IActionResult> Import(CancellationToken cancellationToken)
         => View(await LoadImportAsync(cancellationToken));
 
     /// <summary>On-demand scan (04.04): reads the router's secrets and shows them for review. Imports nothing.</summary>
     [HttpPost("/pppoe/import/scan")]
+    [Authorize(Roles = Roles.Manager)]
     public async Task<IActionResult> Scan(CancellationToken cancellationToken)
     {
         var model = await LoadImportAsync(cancellationToken);
-        if (!model.IsManager) return View("Import", model with { Error = "Only Managers can scan the router and import accounts." });
         var result = await apiClient.ScanImportAsync(cancellationToken);
         return View("Import", result.Success
             ? model with { Scan = result.Data }
@@ -130,16 +153,15 @@ public class PppoeController(INetoraApiClient apiClient) : Controller
 
     private async Task<PppoeImportViewModel> LoadImportAsync(CancellationToken cancellationToken)
     {
-        if (!User.IsInRole("Manager")) return new PppoeImportViewModel();
         var settings = await apiClient.GetSettingsAsync(cancellationToken);
         return new PppoeImportViewModel { IsManager = true, Router = settings.Data?.Router };
     }
 
     /// <summary>Imports only the secrets the Manager ticked after a scan.</summary>
     [HttpPost("/pppoe/import")]
+    [Authorize(Roles = Roles.Manager)]
     public async Task<IActionResult> ConfirmImport(List<string>? names, string? previewMode, CancellationToken cancellationToken)
     {
-        if (!User.IsInRole("Manager")) return View("Import", new PppoeImportViewModel { Error = "Only Managers can import accounts." });
         var result = await apiClient.ImportPppoeAsync(new Netora.Application.Router.ImportRequest(names ?? [], previewMode), cancellationToken);
         if (result.Success && result.Data is { } r)
         {

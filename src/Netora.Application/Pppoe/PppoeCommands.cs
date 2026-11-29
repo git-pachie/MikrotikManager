@@ -70,6 +70,28 @@ internal sealed class PppoeCommands(
         return new(PppoeOutcome.Ok, Request: await ProvisionIfApprovedAsync(approval, actor, cancellationToken));
     }
 
+    public async Task<PppoeResult> RecreateAsync(int customerId, RecreatePppoeRequest request, CustomerActor actor,
+        CancellationToken cancellationToken)
+    {
+        if (!actor.IsManager) return new(PppoeOutcome.Forbidden);
+        var customer = await customers.FindForUpdateAsync(customerId, includeManagerOnly: true, cancellationToken);
+        if (customer is null || customer.PppoeDeletedAtUtc is not null) return new(PppoeOutcome.NotFound);
+        if (customer.PppoeDeletionRequestedAtUtc is not null) return new(PppoeOutcome.DeletionInProgress);
+        if (customer.Status is not (CustomerStatus.Active or CustomerStatus.Disabled)) return new(PppoeOutcome.NotAllowedInCurrentState);
+        if (!string.Equals(customer.ConcurrencyStamp, request.ConcurrencyStamp, StringComparison.Ordinal))
+            return new(PppoeOutcome.Conflict);
+
+        var now = DateTimeOffset.UtcNow;
+        var approval = PppoeStates.NewRequest(customer, ApprovalOperation.RecreatePppoe, null, null, actor, now);
+        MarkApproved(approval, actor, now, null);
+        customer.RouterSyncStatus = RouterSyncStatus.NotSent;
+        var activities = new[] { Activity(customerId, "PppoeRecreateApproved", null, actor, now, "Approved") };
+        if (!await approvals.AddAsync(approval, customer, request.ConcurrencyStamp, activities, cancellationToken))
+            return new(PppoeOutcome.Conflict);
+
+        return new(PppoeOutcome.Ok, Request: await ProvisionIfApprovedAsync(approval, actor, cancellationToken));
+    }
+
     public async Task<PppoeResult> UpdateAsync(int customerId, UpdatePppoeRequest request, CustomerActor actor,
         CancellationToken cancellationToken)
     {

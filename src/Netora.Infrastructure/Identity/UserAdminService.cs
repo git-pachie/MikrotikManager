@@ -9,6 +9,7 @@ using Netora.Application.Auth;
 using Netora.Application.Logging;
 using Netora.Application.Users;
 using Netora.Domain.Security;
+using Netora.Infrastructure.Approvals;
 using Netora.Infrastructure.Persistence;
 
 namespace Netora.Infrastructure.Identity;
@@ -25,6 +26,8 @@ internal sealed class UserAdminService(
     IValidator<UpdateUserRequest> updateValidator,
     ISecurityEventWriter events,
     ILogger<UserAdminService> logger,
+    IPasswordResetNotifier passwordResetNotifier,
+    IEmailSettingsProvider emailSettings,
     IActivityLog? activity = null) : IUserAdminService
 {
     public async Task<UserListDto> ListAsync(CancellationToken cancellationToken)
@@ -218,7 +221,26 @@ internal sealed class UserAdminService(
 
         await Event(SecurityEventTypes.PasswordResetByManager, user, actor, null, cancellationToken);
         logger.LogInformation("PasswordResetByManager UserId={UserId} ActorUserId={ActorUserId}", user.Id, actor.UserId);
-        return new UserResult(UserOutcome.Ok, UserId: user.Id);
+        var email = await QueueResetEmailAsync(user, request.WebUiAddress, cancellationToken);
+        return new UserResult(UserOutcome.Ok, UserId: user.Id, ResetEmail: email);
+    }
+
+    private async Task<PasswordResetEmailStatus> QueueResetEmailAsync(ApplicationUser user, string? webUiAddress, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(user.Email)) return PasswordResetEmailStatus.NoRecipient;
+        try
+        {
+            var settings = await emailSettings.GetAsync(cancellationToken);
+            if (settings.ConfigurationIssue is not null) return PasswordResetEmailStatus.SmtpUnavailable;
+            var loginLink = settings.PasswordResetLoginLink(webUiAddress);
+            return passwordResetNotifier.PasswordReset(user.Id, loginLink)
+                ? PasswordResetEmailStatus.Queued : PasswordResetEmailStatus.QueueUnavailable;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("PasswordResetEmailUnavailable UserId={UserId} ErrorKind={ErrorKind}", user.Id, ex.GetType().Name);
+            return PasswordResetEmailStatus.QueueUnavailable;
+        }
     }
 
     internal static async Task<List<string>> PasswordProblemsAsync(UserManager<ApplicationUser> users, ApplicationUser user, string? password)

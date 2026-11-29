@@ -77,7 +77,7 @@ public sealed class UsersController(IUserAdminService users) : ControllerBase
     {
         var result = await users.ResetPasswordAsync(id, request, Actor, cancellationToken);
         return result.Outcome == UserOutcome.Ok
-            ? Ok(ApiResponse<UserChangedDto>.Ok(new UserChangedDto(id, true), HttpContext.TraceIdentifier))
+            ? Ok(ApiResponse<UserChangedDto>.Ok(new UserChangedDto(id, true, result.ResetEmail), HttpContext.TraceIdentifier))
             : UserResultMapper.Failure(this, result);
     }
 
@@ -87,7 +87,7 @@ public sealed class UsersController(IUserAdminService users) : ControllerBase
         HttpContext.Connection.RemoteIpAddress?.ToString());
 }
 
-public sealed record UserChangedDto(string Id, bool Changed);
+public sealed record UserChangedDto(string Id, bool Changed, PasswordResetEmailStatus? ResetEmail = null);
 
 public static class UserResultMapper
 {

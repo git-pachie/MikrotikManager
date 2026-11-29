@@ -47,7 +47,8 @@ public sealed class RecordingProvisioner : Netora.Application.Router.IRouterProv
 {
     public List<long> Calls { get; } = [];
 
-    public Task<Netora.Application.Router.ProvisioningResult> ProvisionAsync(long requestId, string actorUserId, string actorUserName, CancellationToken cancellationToken)
+    public Task<Netora.Application.Router.ProvisioningResult> ProvisionAsync(long requestId, string actorUserId, string actorUserName, CancellationToken cancellationToken,
+        bool recreateMissing = false)
     {
         Calls.Add(requestId);
         return Task.FromResult(new Netora.Application.Router.ProvisioningResult("NotSent", null, 0));

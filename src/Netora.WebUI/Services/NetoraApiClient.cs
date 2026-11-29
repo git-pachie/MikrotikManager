@@ -55,6 +55,7 @@ public interface INetoraApiClient
     Task<ApiResponse<DisconnectPppoeResult>> DisconnectPppoeSessionAsync(int customerId, DisconnectPppoeRequest request, CancellationToken ct);
     Task<ApiResponse<PppoePasswordDto>> RevealPppoePasswordAsync(int customerId, CancellationToken cancellationToken);
     Task<ApiResponse<ApprovalRequestDto>> DeletePppoeAccountAsync(int customerId, DeletePppoeRequest request, CancellationToken cancellationToken);
+    Task<ApiResponse<ApprovalRequestDto>> RecreatePppoeAccountAsync(int customerId, RecreatePppoeRequest request, CancellationToken cancellationToken);
     Task<ApiResponse<PppoeChangedDto>> UpdatePppoeAccountAsync(int customerId, UpdatePppoeRequest request, CancellationToken cancellationToken);
     Task<ApiResponse<ApprovalRequestDto>> SubmitPppoeRequestAsync(int customerId, SubmitPppoeRequest request, CancellationToken cancellationToken);
     Task<ApiResponse<ApprovalRequestDto>> DecidePppoeRequestAsync(int customerId, long requestId, DecidePppoeRequest decision, CancellationToken cancellationToken);
@@ -76,7 +77,7 @@ public interface INetoraApiClient
     Task<ApiResponse<SavedDto>> UpdateEmailSettingsAsync(UpdateEmailSettingsRequest request, CancellationToken cancellationToken);
     Task<ApiResponse<TestEmailResultDto>> SendTestEmailAsync(CancellationToken cancellationToken);
     Task<ApiResponse<RouterTestResultDto>> TestRouterAsync(CancellationToken cancellationToken);
-    Task<ApiResponse<ProvisioningResult>> RetryApprovalAsync(long requestId, CancellationToken cancellationToken);
+    Task<ApiResponse<ProvisioningResult>> RetryApprovalAsync(long requestId, CancellationToken cancellationToken, bool recreateMissing = false);
     Task<ApiResponse<RouterStatusDto>> GetRouterStatusAsync(int customerId, CancellationToken cancellationToken);
     Task<ApiResponse<PppoeTrafficSampleDto>> GetPppoeTrafficAsync(int customerId, CancellationToken cancellationToken);
     Task<ApiResponse<ImportScanDto>> ScanImportAsync(CancellationToken cancellationToken);
@@ -97,7 +98,7 @@ public interface INetoraApiClient
 
 public sealed record PppoeChangedDto(bool Changed);
 
-public sealed record UserChangedDto(string Id, bool Changed);
+public sealed record UserChangedDto(string Id, bool Changed, PasswordResetEmailStatus? ResetEmail = null);
 
 public sealed record ChangedDto(bool Changed);
 
@@ -218,6 +219,9 @@ public sealed class NetoraApiClient(HttpClient httpClient, ILogger<NetoraApiClie
     public Task<ApiResponse<DisconnectPppoeResult>> DisconnectPppoeSessionAsync(int customerId, DisconnectPppoeRequest request, CancellationToken ct)
         => SendAsync<DisconnectPppoeResult>(HttpMethod.Post, $"api/v1/pppoe/{customerId}/disconnect", request, ct);
 
+    public Task<ApiResponse<ApprovalRequestDto>> RecreatePppoeAccountAsync(int customerId, RecreatePppoeRequest request, CancellationToken cancellationToken)
+        => SendAsync<ApprovalRequestDto>(HttpMethod.Post, $"api/v1/pppoe/{customerId}/recreate", request, cancellationToken);
+
     public Task<ApiResponse<PppoePasswordDto>> RevealPppoePasswordAsync(int customerId, CancellationToken cancellationToken)
         => SendAsync<PppoePasswordDto>(HttpMethod.Post, $"api/v1/pppoe/{customerId}/password", null, cancellationToken);
 
@@ -293,8 +297,8 @@ public sealed class NetoraApiClient(HttpClient httpClient, ILogger<NetoraApiClie
     public Task<ApiResponse<RouterTestResultDto>> TestRouterAsync(CancellationToken cancellationToken)
         => SendAsync<RouterTestResultDto>(HttpMethod.Post, "api/v1/settings/router/test", null, cancellationToken);
 
-    public Task<ApiResponse<ProvisioningResult>> RetryApprovalAsync(long requestId, CancellationToken cancellationToken)
-        => SendAsync<ProvisioningResult>(HttpMethod.Post, $"api/v1/approvals/{requestId}/retry", null, cancellationToken);
+    public Task<ApiResponse<ProvisioningResult>> RetryApprovalAsync(long requestId, CancellationToken cancellationToken, bool recreateMissing = false)
+        => SendAsync<ProvisioningResult>(HttpMethod.Post, $"api/v1/approvals/{requestId}/retry{(recreateMissing ? "?recreateMissing=true" : "")}", null, cancellationToken);
 
     public Task<ApiResponse<RouterStatusDto>> GetRouterStatusAsync(int customerId, CancellationToken cancellationToken)
         => SendAsync<RouterStatusDto>(HttpMethod.Get, $"api/v1/customers/{customerId}/router-status", null, cancellationToken);

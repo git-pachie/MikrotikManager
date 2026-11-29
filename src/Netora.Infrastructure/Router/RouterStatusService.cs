@@ -157,15 +157,20 @@ internal sealed class RouterStatusService(NetoraDbContext db, IRouterClient rout
     };
 
     internal static List<RouterMismatchDto> Compare(Customer c, RouterSecret? secret)
+        => Compare(c.PppoeUsername, c.Status, c.Plan.RouterProfile, c.PppoeRemoteAddress, c.PppoeLocalAddress,
+            secret, c.PppoeDeletedAtUtc is not null);
+
+    internal static List<RouterMismatchDto> Compare(string username, CustomerStatus status, string profile,
+        string? remote, string? local, RouterSecret? secret, bool deleted = false)
     {
         var list = new List<RouterMismatchDto>();
-        if (c.PppoeDeletedAtUtc is not null)
+        if (deleted)
         {
             if (secret is not null)
                 list.Add(new("PPPoE secret", "Deleted", "Exists on the router"));
             return list;
         }
-        if (c.Status == CustomerStatus.PendingApproval)
+        if (status == CustomerStatus.PendingApproval)
         {
             if (secret is not null)
                 list.Add(new("PPPoE secret", "Not created yet (waiting for approval)", "Already exists on the router"));
@@ -184,14 +189,15 @@ internal sealed class RouterStatusService(NetoraDbContext db, IRouterClient rout
             if (!string.Equals(e, a, StringComparison.Ordinal)) list.Add(new(field, e ?? "(not set)", a ?? "(not set)"));
         }
 
-        Check("PPPoE Username", c.PppoeUsername, secret.Name);
+        Check("PPPoE Username", username, secret.Name);
+        if (secret.Service is not (null or "" or "pppoe" or "any")) Check("PPP Service", "pppoe", secret.Service);
         // Expected is the plan's mapped PPP profile (module 05), not the plan name.
-        Check("Profile (Internet Plan)", c.Plan.RouterProfile, secret.Profile);
-        var shouldBeDisabled = c.Status is CustomerStatus.Disabled or CustomerStatus.Terminated;
+        Check("Profile (Internet Plan)", profile, secret.Profile);
+        var shouldBeDisabled = status is CustomerStatus.Disabled or CustomerStatus.Terminated;
         if (shouldBeDisabled != secret.Disabled)
             list.Add(new("Secret state", shouldBeDisabled ? "Disabled" : "Enabled", secret.Disabled ? "Disabled" : "Enabled"));
-        Check("Remote Address", c.PppoeRemoteAddress, secret.RemoteAddress);
-        Check("Local Address", c.PppoeLocalAddress, secret.LocalAddress);
+        Check("Remote Address", remote, secret.RemoteAddress);
+        Check("Local Address", local, secret.LocalAddress);
         return list;
     }
 }

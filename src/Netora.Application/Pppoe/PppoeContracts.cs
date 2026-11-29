@@ -42,7 +42,9 @@ public sealed record PppoeListItemDto(
     bool PasswordSet,
     string? PendingOperation,
     bool CanDelete = false,
-    bool? SessionConnected = null);
+    bool? SessionConnected = null,
+    string? RecreateConcurrencyStamp = null,
+    string? RouterStatus = null);
 
 public sealed record PppoeStatsDto(int Total, int Enabled, int Disabled, int NotCreated, int PendingRequests);
 
@@ -89,7 +91,8 @@ public sealed record PppoeDetailDto(
     bool CanResubmitCreate = false,
     bool CanDelete = false,
     long? DeletionRequestId = null,
-    PppoeSessionDto? Session = null);
+    PppoeSessionDto? Session = null,
+    string? RouterStatus = null);
 
 public sealed record PppoeSessionDto(bool? Connected, string RouterMode, string? DisconnectReference = null);
 public sealed record DisconnectPppoeRequest(string? SessionReference);
@@ -102,6 +105,7 @@ public interface IPppoeSessionCommands
 }
 
 public sealed record DeletePppoeRequest(string ConcurrencyStamp);
+public sealed record RecreatePppoeRequest(string ConcurrencyStamp);
 
 /// <summary>Edit PPPoE form. Leave <see cref="NewPassword"/> empty to keep the current password.</summary>
 public sealed record UpdatePppoeRequest(
@@ -226,6 +230,7 @@ public interface IPppoeCommands
     Task<PppoePasswordResult> RevealPasswordAsync(int customerId, CustomerActor actor, CancellationToken cancellationToken);
 
     Task<PppoeResult> DeleteAsync(int customerId, DeletePppoeRequest request, CustomerActor actor, CancellationToken cancellationToken);
+    Task<PppoeResult> RecreateAsync(int customerId, RecreatePppoeRequest request, CustomerActor actor, CancellationToken cancellationToken);
 
     Task<PppoeResult> UpdateAsync(int customerId, UpdatePppoeRequest request, CustomerActor actor, CancellationToken cancellationToken);
 
@@ -338,6 +343,7 @@ public static class PppoeStates
             ApprovalOperation.ChangePlan => ($"Plan {customer.Plan.Name}", $"Plan {targetPlan?.Name}"),
             ApprovalOperation.TerminatePppoe => (state, "Terminated"),
             ApprovalOperation.DeletePppoe => (state, "PPPoE account deleted"),
+            ApprovalOperation.RecreatePppoe => (state, $"Re-create router secret, username {customer.PppoeUsername}, plan {customer.Plan.Name}"),
             _ => (state, state),
         };
         return new ApprovalRequest

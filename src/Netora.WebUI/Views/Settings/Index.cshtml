@@ -110,11 +110,11 @@
             <label>Timeout (seconds)<input asp-for="Email.Smtp.TimeoutSeconds" type="number" min="5" max="120"><span asp-validation-for="Email.Smtp.TimeoutSeconds" class="field-error"></span></label>
             <label>From Address<input asp-for="Email.From" type="email" maxlength="256" placeholder="noreply@example.com"><span asp-validation-for="Email.From" class="field-error"></span></label>
             <label>Sender Name<input asp-for="Email.FromName" maxlength="100" placeholder="Netora"><span asp-validation-for="Email.FromName" class="field-error"></span></label>
-            <label>Link Address (optional)<input asp-for="Email.AppBaseUrl" maxlength="300" placeholder="https://netora.example/"><span asp-validation-for="Email.AppBaseUrl" class="field-error"></span></label>
+            <label>Link Address (optional)<input asp-for="Email.AppBaseUrl" maxlength="300" placeholder="https://netora.example/"><span>Set the Web UI address users can reach if it differs from the address Managers use.</span><span asp-validation-for="Email.AppBaseUrl" class="field-error"></span></label>
             <label>Manager Recipients<input value="@d.Email.ManagerRecipients active Manager(s) with an email address" readonly></label>
         </div>
         <div class="module-actions">
-            <label class="module-check"><input asp-for="Email.Enabled" type="checkbox"> Send approval emails</label>
+            <label class="module-check"><input asp-for="Email.Enabled" type="checkbox"> Send approval and PPPoE emails</label>
             <label class="module-check"><input asp-for="Email.Smtp.CheckCertificateRevocation" type="checkbox"> Check certificate revocation</label>
             @if (d.Email.SmtpPasswordSet)
             {
@@ -128,7 +128,7 @@
     <form method="post" action="/settings/email/test" class="module-actions">
         @Html.AntiForgeryToken()
         <button type="submit" class="btn btn-outline">Send Test Email to Me</button>
-        <span class="module-note">Uses the saved settings to send to the address in My Profile, even while approval emails are off.</span>
+        <span class="module-note">Uses the saved SMTP settings to send to the address in My Profile.</span>
     </form>
     <p class="module-note">Netora encrypts the SMTP password and shows only whether it is saved.</p>
 </section>

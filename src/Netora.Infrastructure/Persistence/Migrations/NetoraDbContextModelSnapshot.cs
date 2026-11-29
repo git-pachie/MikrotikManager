@@ -639,6 +639,84 @@ namespace Netora.Infrastructure.Persistence.Migrations
                     b.ToTable("OnuReplacements");
                 });
 
+            modelBuilder.Entity("Netora.Domain.Customers.PppoeUsagePoll", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("RouterKey")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTimeOffset>("SampledAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("SkippedInterfaces")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RouterKey", "SampledAtUtc")
+                        .IsUnique();
+
+                    b.ToTable("PppoeUsagePolls", (string)null);
+                });
+
+            modelBuilder.Entity("Netora.Domain.Customers.PppoeUsageSample", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ConnectionKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int?>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("DownloadBytes")
+                        .HasPrecision(20)
+                        .HasColumnType("decimal(20,0)");
+
+                    b.Property<decimal?>("DownloadDeltaBytes")
+                        .HasPrecision(20)
+                        .HasColumnType("decimal(20,0)");
+
+                    b.Property<long>("PollId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("UploadBytes")
+                        .HasPrecision(20)
+                        .HasColumnType("decimal(20,0)");
+
+                    b.Property<decimal?>("UploadDeltaBytes")
+                        .HasPrecision(20)
+                        .HasColumnType("decimal(20,0)");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("PollId", "ConnectionKey")
+                        .IsUnique();
+
+                    b.ToTable("PppoeUsageSamples", (string)null);
+                });
+
             modelBuilder.Entity("Netora.Domain.Network.NapBox", b =>
                 {
                     b.Property<int>("Id")
@@ -1072,6 +1150,25 @@ namespace Netora.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Netora.Domain.Customers.PppoeUsageSample", b =>
+                {
+                    b.HasOne("Netora.Domain.Customers.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Netora.Domain.Customers.PppoeUsagePoll", null)
+                        .WithMany("Samples")
+                        .HasForeignKey("PollId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Netora.Domain.Customers.PppoeUsagePoll", b =>
+                {
+                    b.Navigation("Samples");
                 });
 #pragma warning restore 612, 618
         }

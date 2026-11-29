@@ -184,8 +184,22 @@
         {
             <form method="post" asp-controller="Approvals" asp-action="Retry" asp-route-id="@d.Id" class="module-actions">
                 <button type="submit" class="btn btn-primary">Retry on Router</button>
-                <span class="module-note">@(d.Operation == "DeletePppoe" ? "Retries removal of the PPPoE secret." : "Sends the account's current Netora values again. A change that already succeeded is never repeated.")</span>
+                <span class="module-note">@(d.Operation switch
+                {
+                    "DeletePppoe" => "Retries removal of the PPPoE secret.",
+                    "RecreatePppoe" => "Checks the router again and creates the secret if it is missing.",
+                    _ => "Sends the account's current Netora values again. A change that already succeeded is never repeated."
+                })</span>
             </form>
+            @if (d.Operation == "ChangePlan" && d.ProvisioningStatus == "Failed" && d.AccountState == "Enabled")
+            {
+                <form method="post" asp-controller="Approvals" asp-action="Retry" asp-route-id="@d.Id" class="module-actions"
+                      data-confirm="Re-create @d.PppoeUsername on the router using the saved account settings?">
+                    <input type="hidden" name="recreateMissing" value="true">
+                    <button type="submit" class="btn btn-outline">Re-create on Router</button>
+                    <span class="module-note">Creates the missing PPPoE secret with the saved password, plan, and IP settings.</span>
+                </form>
+            }
         }
         else if (d.ProvisioningStatus is "NotSent" or "Failed")
         {

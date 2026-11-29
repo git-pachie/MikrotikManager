@@ -43,6 +43,7 @@ public static class ApprovalLabels
         "ChangePlan" => "Change plan",
         "TerminatePppoe" => "Terminate account",
         "DeletePppoe" => "Delete PPPoE account",
+        "RecreatePppoe" => "Re-create PPPoE account",
         _ => operation ?? string.Empty,
     };
 

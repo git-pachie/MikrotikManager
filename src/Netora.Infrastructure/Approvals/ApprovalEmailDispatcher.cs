@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -39,7 +40,8 @@ internal sealed class ApprovalEmailDispatcher(
                 catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
                 {
                     await RecordDeliveryAsync(item, "Email failed", stoppingToken);
-                    var error = item.Kind == ApprovalNoticeKind.PppoeCreationApproved ? ex.GetType().Name : SmtpEmailSender.Describe(ex);
+                    var error = item.Kind is ApprovalNoticeKind.PppoeCreationApproved or ApprovalNoticeKind.PasswordReset
+                        ? ex.GetType().Name : SmtpEmailSender.Describe(ex);
                     logger.LogInformation("ApprovalEmailFailed Target={Target} Kind={Kind} Error={Error}",
                         item.Target, item.Kind, error);
                     (activity ?? NullActivityLog.Instance).Write(new ActivityEvent(ActivityCategories.Application,
@@ -60,7 +62,8 @@ internal sealed class ApprovalEmailDispatcher(
         EmailOptions settings;
         using (var scope = scopes.CreateScope())
             settings = await scope.ServiceProvider.GetRequiredService<IEmailSettingsProvider>().GetAsync(cancellationToken);
-        if (settings.NotReadyReason is { } reason)
+        var settingsIssue = item.Kind == ApprovalNoticeKind.PasswordReset ? settings.ConfigurationIssue : settings.NotReadyReason;
+        if (settingsIssue is { } reason)
         {
             await RecordDeliveryAsync(item, "Email skipped", cancellationToken);
             logger.LogInformation("ApprovalEmailSkipped Target={Target} Kind={Kind} Reason={Reason}", item.Target, item.Kind, reason);
@@ -72,7 +75,6 @@ internal sealed class ApprovalEmailDispatcher(
             logger.LogWarning("ApprovalEmailSkipped Target={Target} Kind={Kind} Reason=SmtpTlsRequired", item.Target, item.Kind);
             return;
         }
-
         var recipients = await RecipientsAsync(item, cancellationToken);
         if (recipients.Count == 0)
         {
@@ -83,10 +85,11 @@ internal sealed class ApprovalEmailDispatcher(
 
         var message = new MimeMessage();
         message.From.Add(new MailboxAddress(settings.FromName, settings.From!));
-        // Recipients are sent as BCC so Managers do not see each other's addresses (no To header, nothing sent back to the sender).
-        foreach (var address in recipients) message.Bcc.Add(MailboxAddress.Parse(address));
+        // Bulk notices use BCC. Password reset notices are addressed directly to the affected user.
+        var addresses = item.Kind == ApprovalNoticeKind.PasswordReset ? message.To : message.Bcc;
+        foreach (var address in recipients) addresses.Add(MailboxAddress.Parse(address));
         (message.Subject, var text) = Compose(item, settings, passwords);
-        message.Body = new TextPart("plain") { Text = text };
+        message.Body = item.ResetLoginLink is { } login ? PasswordResetBody(text, login) : new TextPart("plain") { Text = text };
 
         await SmtpEmailSender.SendAsync(settings, message, cancellationToken);
         await RecordDeliveryAsync(item, "Accepted by SMTP", cancellationToken);
@@ -122,6 +125,13 @@ internal sealed class ApprovalEmailDispatcher(
         using var scope = scopes.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
 
+        if (item.ResetUserId is { } resetUserId)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var user = await users.FindByIdAsync(resetUserId);
+            return user is not null && !string.IsNullOrWhiteSpace(user.Email) ? [user.Email!] : [];
+        }
+
         if (item.Kind == ApprovalNoticeKind.PppoeCreationApproved)
         {
             var admin = await users.FindByNameAsync("admin");
@@ -148,6 +158,16 @@ internal sealed class ApprovalEmailDispatcher(
     internal static (string Subject, string Body) Compose(QueuedApprovalNotice item, EmailOptions settings,
         IPppoePasswordProtector? passwords = null)
     {
+        if (item.Kind == ApprovalNoticeKind.PasswordReset)
+        {
+            var signIn = item.ResetLoginLink is { } login ? $"Sign in to Netora: {login.AbsoluteUri}\n\n" : "";
+            return ("[Netora] Your password was reset",
+                "A Manager reset your Netora password and ended your existing sessions.\n\n" +
+                "Use the temporary password provided by your Manager to sign in. Netora will ask you to choose a new password.\n\n" +
+                signIn +
+                "If you weren't expecting this reset, contact your Manager.");
+        }
+
         if (item.Disconnect is { } session)
         {
             var customer = Netora.Domain.Customers.Customer.DisplayId(session.CustomerId);
@@ -204,6 +224,14 @@ internal sealed class ApprovalEmailDispatcher(
         return ($"[Netora] {n.RequestDisplayId} {operation} was {decision}", decided);
     }
 
+    internal static MimeEntity PasswordResetBody(string text, Uri login)
+    {
+        var address = HtmlEncoder.Default.Encode(login.AbsoluteUri);
+        var paragraphs = text.Split("\n\n").Select(part => "<p>" + HtmlEncoder.Default.Encode(part)
+            .Replace($"Sign in to Netora: {address}", $"<a href=\"{address}\">Sign in to Netora</a>", StringComparison.Ordinal) + "</p>");
+        return new BodyBuilder { TextBody = text, HtmlBody = string.Concat(paragraphs) }.ToMessageBody();
+    }
+
     internal static string OperationLabel(ApprovalOperation operation) => operation switch
     {
         ApprovalOperation.CreatePppoe => "Create PPPoE account",
@@ -212,6 +240,7 @@ internal sealed class ApprovalEmailDispatcher(
         ApprovalOperation.ChangePlan => "Change plan",
         ApprovalOperation.TerminatePppoe => "Terminate account",
         ApprovalOperation.DeletePppoe => "Delete PPPoE account",
+        ApprovalOperation.RecreatePppoe => "Re-create PPPoE account",
         _ => operation.ToString(),
     };
 

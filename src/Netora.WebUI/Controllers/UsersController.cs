@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.Mvc;
 using Netora.Application.Users;
 using Netora.WebUI.Models;
@@ -82,10 +83,19 @@ public class UsersController(INetoraApiClient apiClient) : Controller
     public async Task<IActionResult> ResetPassword(string id, string? temporaryPassword, CancellationToken cancellationToken)
     {
         if (!IsManager) return Denied();
-        var result = await apiClient.ResetUserPasswordAsync(id, new ResetPasswordRequest(temporaryPassword ?? string.Empty), cancellationToken);
+        var webUiAddress = UriHelper.BuildAbsolute(Request.Scheme, Request.Host, Request.PathBase);
+        var result = await apiClient.ResetUserPasswordAsync(id, new ResetPasswordRequest(temporaryPassword ?? string.Empty, webUiAddress), cancellationToken);
         if (result.Error?.Code == "not_found") return NotFoundPage();
         TempData[result.Success ? CustomersController.ToastKey : CustomersController.ErrorKey] = result.Success
-            ? "Temporary password set. The account is unlocked, its sessions were ended, and a new password is required at next sign-in."
+            ? "Temporary password set. The account is unlocked, its sessions were ended, and a new password is required at next sign-in. "
+                + (result.Data?.ResetEmail switch
+                {
+                    PasswordResetEmailStatus.Queued => "Password reset notification queued.",
+                    PasswordResetEmailStatus.NoRecipient => "Email skipped. Add an email address to this user.",
+                    PasswordResetEmailStatus.SmtpUnavailable => "Email skipped. Check SMTP in Notification Settings.",
+                    PasswordResetEmailStatus.QueueUnavailable => "The password reset notification could not be queued.",
+                    _ => "Email status is unavailable.",
+                })
             : "The password was not reset. " + string.Join(" ", result.Error?.Details?.SelectMany(d => d.Value) ?? [result.Error?.Message ?? "Unexpected error."]);
         return Redirect($"/users/{Uri.EscapeDataString(id)}/edit");
     }

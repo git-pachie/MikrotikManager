@@ -2,6 +2,7 @@ using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using Netora.Application.Approvals;
 using Netora.Application.Logging;
+using Netora.Application.Users;
 
 namespace Netora.Infrastructure.Approvals;
 
@@ -12,20 +13,23 @@ public enum ApprovalNoticeKind
     PppoeDeleted,
     PppoeCreationApproved,
     PppoeSessionDisconnected,
+    PasswordReset,
 }
 
 public sealed record QueuedApprovalNotice(ApprovalNoticeKind Kind, ApprovalNotice? Notice, string? RouterMode = null,
-    string? Actor = null, ApprovedPppoeDetails? Details = null, PppoeDisconnectNotice? Disconnect = null)
+    string? Actor = null, ApprovedPppoeDetails? Details = null, PppoeDisconnectNotice? Disconnect = null, string? ResetUserId = null,
+    Uri? ResetLoginLink = null)
 {
     public string? Target => Notice is { } request ? ActivityTargets.Request(request.RequestId)
-        : Disconnect is { } session ? ActivityTargets.Customer(session.CustomerId) : null;
+        : Disconnect is { } session ? ActivityTargets.Customer(session.CustomerId)
+        : ResetUserId is { } userId ? ActivityTargets.User(userId) : null;
 }
 
 /// <summary>
 /// Queues approval emails for <see cref="ApprovalEmailDispatcher"/>, so a request returns without waiting for SMTP.
 /// Queued emails are lost if the API stops before they are sent; that is logged, never retried silently.
 /// </summary>
-internal sealed class ApprovalEmailNotifier(ILogger<ApprovalEmailNotifier> logger) : IApprovalNotifier
+internal sealed class ApprovalEmailNotifier(ILogger<ApprovalEmailNotifier> logger) : IApprovalNotifier, IPasswordResetNotifier
 {
     private readonly Channel<QueuedApprovalNotice> queue = Channel.CreateBounded<QueuedApprovalNotice>(
         new BoundedChannelOptions(500) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
@@ -45,13 +49,17 @@ internal sealed class ApprovalEmailNotifier(ILogger<ApprovalEmailNotifier> logge
     public void PppoeSessionDisconnected(PppoeDisconnectNotice notice)
         => Enqueue(new QueuedApprovalNotice(ApprovalNoticeKind.PppoeSessionDisconnected, null, Disconnect: notice));
 
+    public bool PasswordReset(string userId, Uri? loginLink)
+        => Enqueue(new QueuedApprovalNotice(ApprovalNoticeKind.PasswordReset, null, ResetUserId: userId, ResetLoginLink: loginLink));
+
     private void Enqueue(ApprovalNoticeKind kind, ApprovalNotice notice, string? routerMode = null, string? actor = null,
         ApprovedPppoeDetails? details = null)
         => Enqueue(new QueuedApprovalNotice(kind, notice, routerMode, actor, details));
 
-    private void Enqueue(QueuedApprovalNotice item)
+    private bool Enqueue(QueuedApprovalNotice item)
     {
-        if (!queue.Writer.TryWrite(item))
-            logger.LogWarning("ApprovalEmailDropped Target={Target} Kind={Kind} Reason=QueueFull", item.Target, item.Kind);
+        if (queue.Writer.TryWrite(item)) return true;
+        logger.LogWarning("ApprovalEmailDropped Target={Target} Kind={Kind} Reason=QueueFull", item.Target, item.Kind);
+        return false;
     }
 }

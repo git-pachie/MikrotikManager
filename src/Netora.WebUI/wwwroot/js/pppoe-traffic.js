@@ -8,6 +8,8 @@
     const status = panel.querySelector('[role="status"]');
     const download = panel.querySelector('[data-download]');
     const upload = panel.querySelector('[data-upload]');
+    const downloadPeak = panel.querySelector('[data-download-peak]');
+    const uploadPeak = panel.querySelector('[data-upload-peak]');
     const windowMs = 5 * 60 * 1000;
     const pollIntervalMs = 1000;
     const points = [];
@@ -24,11 +26,35 @@
     let stopped = false;
     let segment = 0;
 
+    const formatRate = value => value > 0 && value < 0.01 ? '<0.01 Mbps' : value.toFixed(2) + ' Mbps';
+    const visible = () => !pane.hidden && !document.hidden;
+
     function setStatus(message) {
         if (status.textContent !== message) status.textContent = message;
     }
 
     function draw() {
+        const first = performance.now() - windowMs;
+        while (points.length && points[0].at <= first) points.shift();
+
+        let highestDownload = 0;
+        let highestUpload = 0;
+        for (const point of points) {
+            highestDownload = Math.max(highestDownload, point.down);
+            highestUpload = Math.max(highestUpload, point.up);
+        }
+        const downloadLabel = points.length ? formatRate(highestDownload) : '—';
+        const uploadLabel = points.length ? formatRate(highestUpload) : '—';
+        if (downloadPeak.textContent !== downloadLabel) downloadPeak.textContent = downloadLabel;
+        if (uploadPeak.textContent !== uploadLabel) uploadPeak.textContent = uploadLabel;
+
+        if (stopped && visible() && timer === undefined && points.length) {
+            timer = window.setTimeout(() => {
+                timer = undefined;
+                draw();
+            }, Math.ceil(points[0].at - first));
+        }
+
         const width = canvas.clientWidth;
         const height = canvas.clientHeight;
         if (!graph || !width || !height) return;
@@ -38,10 +64,7 @@
         canvas.height = Math.round(height * scale);
         graph.setTransform(scale, 0, 0, scale, 0, 0);
         const style = getComputedStyle(panel);
-        const first = performance.now() - windowMs;
-        while (points.length && points[0].at < first) points.shift();
-
-        const peak = Math.max(0.1, ...points.map(point => Math.max(point.down, point.up)));
+        const peak = Math.max(0.1, highestDownload, highestUpload);
         const tickTarget = peak / 5;
         const magnitude = 10 ** Math.floor(Math.log10(tickTarget));
         const step = ([1, 2, 2.5, 5].find(value => value * magnitude >= tickTarget) ?? 10) * magnitude;
@@ -124,10 +147,9 @@
             && counters.downloadBytes >= previous.counters.downloadBytes && counters.uploadBytes >= previous.counters.uploadBytes) {
             const down = (counters.downloadBytes - previous.counters.downloadBytes) * 8 / elapsed / 1e6;
             const up = (counters.uploadBytes - previous.counters.uploadBytes) * 8 / elapsed / 1e6;
-            const rate = value => value > 0 && value < 0.01 ? '<0.01 Mbps' : value.toFixed(2) + ' Mbps';
             points.push({ at: performance.now(), down, up, segment });
-            download.textContent = rate(down);
-            upload.textContent = rate(up);
+            download.textContent = formatRate(down);
+            upload.textContent = formatRate(up);
             setStatus('Online. Updating every second.');
             draw();
         } else {
@@ -135,8 +157,6 @@
         }
         previous = { time, counters };
     }
-
-    const visible = () => !pane.hidden && !document.hidden;
 
     async function poll() {
         timer = undefined;

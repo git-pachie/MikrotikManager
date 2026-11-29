@@ -28,7 +28,7 @@ Specs, approved mockups and module prompts are in `Netora-MikroTik-Manager-V2-Pr
 | Approvals | `/approvals`, `/approvals/{id}` | Create, Disable, Enable, Change Plan and Terminate requests; only Managers decide; approval emails |
 | Users and Settings | `/users`, `/settings` (Managers), `/profile` (everyone) | Add, edit, enable, disable, delete, and reset passwords. Router and email settings, profile, theme, and password |
 | MikroTik | `/settings`, `/approvals/{id}`, `/customers/{id}`, `/pppoe/import` | Approved router changes with Retry, customer router status and Configuration Mismatch, Test Connection, and Import. Managers select the router mode in Settings |
-| Audit Trail | `/audit` (Managers) | Sign-ins, user and settings changes, customer and PPPoE changes, approval steps with router results, plan and NAP changes; filters by date, category, actor and text. Backups are not built yet |
+| Audit Trail | `/audit` (Managers) | Sign-ins, user and settings changes, customer and PPPoE changes, approval steps with router results, plan and NAP changes; filters by date, category, actor and text |
 | Internet Plans | `/plans`, `/plans/new`, `/plans/{id}/edit` | Plan catalogue with fee, speeds and the MikroTik PPP profile each plan maps to; Check Router Profiles. Managers add, edit and deactivate; Staff view |
 | NAP Boxes | `/nap-boxes`, `/nap-boxes/new`, `/nap-boxes/{id}` | NAP list with customer counts, details with assigned customers, move customers between NAP boxes, UNKNOWN review. Managers add and edit; Staff view and move |
 | Logging | none (server files) | Daily text files `netora-api-yyyy-MM-dd.txt` and `netora-web-yyyy-MM-dd.txt`, see [Log files](#log-files) |
@@ -55,6 +55,8 @@ The Web API's secrets are kept in one of two places. Neither uses environment va
 - **On a server, or anywhere user-secrets are not available: `appsettings.Secrets.json`** in the API folder (see [Secrets file](#secrets-file)).
 
 Never put secrets in the committed `appsettings*.json` files or in this README. The WebUI has no secrets.
+
+The [PPPoE Usage Worker](#usage-worker-user-secrets) has its own User Secrets store.
 
 Run from the repository root:
 
@@ -212,7 +214,9 @@ Managers set recipient email addresses under User Management. Each user can also
 
 Open **Settings → Email Configuration** as a Manager. Set the SMTP server and port, the mail login and password or app password, the connection security mode, the From address, and the sender name. The timeout, certificate revocation check, and optional link address are on the same form.
 
-Save the settings, then use **Send Test Email to Me** to test delivery to the address in My Profile. You can test with approval emails off. Use **Send approval emails** to enable automated messages.
+Save the settings, then use **Send Test Email to Me** to test delivery to the address in My Profile. Use **Send approval and PPPoE emails** to enable those messages.
+
+Password reset emails require SMTP and the affected user's saved email address. Netora includes a sign-in link if it can use the saved **Link Address** or the non-loopback Web UI address the Manager opened. The reset notification is sent even when neither address is available. Share the temporary password with the user directly.
 
 Netora encrypts the password using its existing Data Protection keys. Leave the password blank to keep it when the connection and login stay the same. Saving the complete form overrides legacy SMTP configuration. If the form still uses the same legacy connection and login, saving it copies the password into encrypted storage.
 
@@ -285,6 +289,38 @@ Other machines need inbound Windows Firewall rules for those four ports. The dev
 | API health | `https://localhost:7225/api/v1/health` |
 | Full path, WebUI → API → database (signed in) | `https://localhost:7067/system/api-health` shows `"status":"Healthy"` |
 
+## PPPoE usage collector
+
+`src/Netora.UsageWorker` is a separate .NET 9 worker that reads active PPPoE interface counters over HTTPS and saves them to the Netora SQL Server database. It builds with the same SDK as the Web API and Web UI. Apply the `PppoeUsageAccounting` migration before starting the worker.
+
+In the worker's `appsettings.json`, set `Usage:PollInterval` (default `00:10:00`), `Router:Address`, and `Router:Port`. Restart the worker after changing the interval. It polls immediately at startup and runs one poll at a time.
+
+### Usage Worker User Secrets
+
+From the repository root, change to `src/Netora.UsageWorker` and set the worker's values. Use a read-only RouterOS REST account.
+
+```sh
+cd src/Netora.UsageWorker
+dotnet user-secrets set 'Router:UserName' '<router-username>'
+dotnet user-secrets set 'Router:Password' '<router-password>'
+dotnet user-secrets set 'ConnectionStrings:DefaultConnection' '<netora-sql-server-connection-string>'
+
+# For a self-signed router HTTPS certificate only
+dotnet user-secrets set 'Router:CertificateThumbprint' '<64-character-sha256-fingerprint>'
+```
+
+Enter the fingerprint without colons or spaces. You can leave it unset if the worker host already trusts the router's certificate. The default launch profile starts the worker in `Development` and loads User Secrets under the account running it.
+
+```sh
+dotnet run
+```
+
+### Deploy the Usage Worker
+
+For a deployed service, run `dotnet publish -c Release` from the worker directory and edit the published `appsettings.json`. Pass credentials to the service through `Router__UserName`, `Router__Password`, and `ConnectionStrings__DefaultConnection`, or use an `appsettings.Secrets.json` file next to the executable with restricted access. For a self-signed router certificate, use `Router__CertificateThumbprint` or set `Router:CertificateThumbprint` in that local file.
+
+`PppoeUsagePolls` tracks successful reads, including empty and partial snapshots. `PppoeUsageSamples` stores cumulative byte counters and nullable per-interface differences. A null difference indicates that no comparable baseline exists, for example after a reconnect or counter reset. Bytes from sessions that begin and end between polls are unavailable. The collector does not reset router counters.
+
 ## Tests
 
 ```powershell
@@ -306,7 +342,18 @@ dotnet ef database update      --project src/Netora.Infrastructure --startup-pro
 
 Use **Backups** as a Manager. Enter a directory on a separate volume or storage mount on the SQL Server host. The SQL Server service account needs write access to that directory. The API login needs permission to back up the Netora database and read its backup history in `msdb`. Netora queues full copy-only backups with checksums. The WebAPI runs queued and scheduled jobs. The daily schedule uses Singapore time.
 
-Set retention on the backup storage host using your retention policy. Keep separate copies of the Data Protection key ring and customer attachments alongside the SQL backups. To validate recovery, have a SQL Server administrator run `RESTORE VERIFYONLY` and restore a copy to an isolated database to test it with the corresponding keys and attachments.
+Set retention on the backup storage host using your retention policy. Keep separate copies of the Data Protection key ring and customer attachments alongside the SQL backups.
+
+### Verify a backup and run a restore drill
+
+1. Save the separate-volume destination in **Backups** and queue a manual run. Wait for **Completed** and record the backup file path from SQL Server history.
+2. Make the backup file available to the service account of an isolated SQL Server of the same or a supported newer version. Use a SQL login with database creation and restore privileges on that server.
+3. Use `RESTORE FILELISTONLY` to obtain the logical file names. Choose a fresh drill database name and unused target paths for every data and log file. Run `RESTORE VERIFYONLY` with `CHECKSUM` and the planned `MOVE` clauses.
+4. Restore into the fresh drill database with `CHECKSUM`, the same `MOVE` clauses, and `RECOVERY`. Run `DBCC CHECKDB` on the restored database and confirm that the expected migrations and representative records are present.
+5. For an application recovery check, start an isolated Netora instance using the restored database, a copy of the matching key ring, and copies of the attachments. Select the mock router and use an isolated SMTP relay. Verify sign-in, customer details, and attachment access.
+6. Record the backup timestamp, restored database name, integrity results, application checks, and elapsed time. Remove drill copies according to the storage policy after the results have been recorded.
+
+[Microsoft SQL Server restore procedure](https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/restore-a-database-to-a-new-location-sql-server)
 
 ## Troubleshooting
 

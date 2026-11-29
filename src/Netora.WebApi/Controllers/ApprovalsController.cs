@@ -72,18 +72,20 @@ public sealed class ApprovalsController(IApprovalQueries queries, IApprovalComma
     [Authorize(Policy = Policies.ManagerOnly)]
     [ProducesResponseType(typeof(ApiResponse<Netora.Application.Router.ProvisioningResult>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<Netora.Application.Router.ProvisioningResult>), StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> Retry(long requestId, CancellationToken cancellationToken)
+    public async Task<IActionResult> Retry(long requestId, CancellationToken cancellationToken, [FromQuery] bool recreateMissing = false)
     {
         var userId = User.FindFirst(NetoraClaimTypes.Subject)?.Value ?? string.Empty;
         var actor = new CustomerActor(userId, User.FindFirst(NetoraClaimTypes.Name)?.Value ?? userId, IsManager);
-        var result = await commands.RetryAsync(requestId, actor, cancellationToken);
+        var result = await commands.RetryAsync(requestId, actor, cancellationToken, recreateMissing);
         var t = HttpContext.TraceIdentifier;
         return result.Outcome switch
         {
             RetryOutcome.Ok => Ok(ApiResponse<Netora.Application.Router.ProvisioningResult>.Ok(result.Result!, t)),
             RetryOutcome.NotFound => NotFound(ApiResponse<object>.Fail("not_found", "Approval request not found.", t)),
             RetryOutcome.Forbidden => StatusCode(StatusCodes.Status403Forbidden, ApiResponse<object>.Fail("forbidden", "Only Managers can retry.", t)),
-            _ => Conflict(ApiResponse<object>.Fail("not_retryable", "Only approved requests that were not sent or failed on the router can be retried.", t)),
+            _ => Conflict(ApiResponse<object>.Fail("not_retryable", recreateMissing
+                ? "Only a failed, approved plan change can re-create an account."
+                : "Only approved requests that were not sent or failed on the router can be retried.", t)),
         };
     }
 

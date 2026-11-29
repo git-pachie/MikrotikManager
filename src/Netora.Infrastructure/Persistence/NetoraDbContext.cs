@@ -15,6 +15,8 @@ public sealed class NetoraDbContext(DbContextOptions<NetoraDbContext> options)
     public DbSet<RevokedAccessToken> RevokedAccessTokens => Set<RevokedAccessToken>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<CustomerActivity> CustomerActivities => Set<CustomerActivity>();
+    public DbSet<PppoeUsagePoll> PppoeUsagePolls => Set<PppoeUsagePoll>();
+    public DbSet<PppoeUsageSample> PppoeUsageSamples => Set<PppoeUsageSample>();
     public DbSet<OnuReplacement> OnuReplacements => Set<OnuReplacement>();
     public DbSet<CustomerAttachment> CustomerAttachments => Set<CustomerAttachment>();
     public DbSet<ApprovalRequest> ApprovalRequests => Set<ApprovalRequest>();

@@ -31,7 +31,8 @@ internal sealed class RouterProvisioner(
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
-    public async Task<ProvisioningResult> ProvisionAsync(long requestId, string actorUserId, string actorUserName, CancellationToken cancellationToken)
+    public async Task<ProvisioningResult> ProvisionAsync(long requestId, string actorUserId, string actorUserName, CancellationToken cancellationToken,
+        bool recreateMissing = false)
     {
         await Gate.WaitAsync(cancellationToken);
         try
@@ -48,17 +49,29 @@ internal sealed class RouterProvisioner(
             if (customer is null)
                 return new ProvisioningResult(nameof(ProvisioningStatus.Superseded), null, request.ProvisioningAttempts);
             var deleting = request.Operation == ApprovalOperation.DeletePppoe;
+            var recreating = recreateMissing || request.Operation == ApprovalOperation.RecreatePppoe;
             var superseded = (!deleting && customer.PppoeDeletionRequestedAtUtc is not null)
                 || (request.Operation == ApprovalOperation.CreatePppoe && customer.Status == CustomerStatus.Terminated)
                 || await db.ApprovalRequests.AnyAsync(r => r.CustomerId == customer.Id && r.Id > request.Id
-                    && r.Status == ApprovalStatus.Approved && r.ProvisioningStatus == ProvisioningStatus.Succeeded, cancellationToken);
+                    && r.Status == ApprovalStatus.Approved
+                    && (recreating || r.ProvisioningStatus == ProvisioningStatus.Succeeded), cancellationToken);
             if (superseded)
             {
-                request.ProvisioningStatus = ProvisioningStatus.Superseded;
-                request.ProvisioningError = null;
-                await db.SaveChangesAsync(cancellationToken);
+                if (!recreateMissing)
+                {
+                    request.ProvisioningStatus = ProvisioningStatus.Superseded;
+                    request.ProvisioningError = null;
+                    await db.SaveChangesAsync(cancellationToken);
+                }
                 return new ProvisioningResult(nameof(ProvisioningStatus.Superseded), null, request.ProvisioningAttempts);
             }
+            if (recreateMissing && (request.Operation != ApprovalOperation.ChangePlan || request.ProvisioningStatus != ProvisioningStatus.Failed
+                || customer.Status != CustomerStatus.Active || customer.PppoeDeletedAtUtc is not null))
+                return new ProvisioningResult(nameof(ProvisioningStatus.Failed),
+                    "Only an active PPPoE account with a failed, approved plan change can be re-created.", request.ProvisioningAttempts);
+            if (recreating && (customer.Status is not (CustomerStatus.Active or CustomerStatus.Disabled)
+                || customer.PppoeDeletedAtUtc is not null))
+                return new ProvisioningResult(nameof(ProvisioningStatus.Superseded), "This account can no longer be re-created.", request.ProvisioningAttempts);
             var now = DateTimeOffset.UtcNow;
             string? error = null;
             string? errorKind = null;
@@ -68,7 +81,7 @@ internal sealed class RouterProvisioner(
             {
                 detail = deleting
                     ? await DeleteAsync(customer, cancellationToken)
-                    : await SendAsync(request, customer, cancellationToken);
+                    : await SendAsync(request, customer, recreating, cancellationToken);
             }
             catch (RouterException ex)
             {
@@ -186,7 +199,7 @@ internal sealed class RouterProvisioner(
     }
 
     /// <summary>Makes the router match SQL Server for this customer. Returns a short description of what was done.</summary>
-    private async Task<string> SendAsync(ApprovalRequest request, Customer customer, CancellationToken ct)
+    private async Task<string> SendAsync(ApprovalRequest request, Customer customer, bool recreateMissing, CancellationToken ct)
     {
         var password = customer.PppoePasswordProtected is null ? null : passwords.Unprotect(customer.PppoePasswordProtected);
         var desired = new RouterSecretWrite(
@@ -199,10 +212,46 @@ internal sealed class RouterProvisioner(
             customer.PppoeRemoteAddress,
             customer.PppoeLocalAddress);
 
+        if (recreateMissing)
+        {
+            if (string.IsNullOrEmpty(desired.Password))
+                throw new RouterException(RouterErrorKind.Rejected, "Set a usable PPPoE password in Netora before re-creating this account.");
+
+            // Look up the exact username first. A stale RouterOS ID can refer to another subscriber's secret.
+            var existingByName = await router.FindSecretAsync(null, customer.PppoeUsername, ct);
+            if (existingByName is not null)
+            {
+                // The router may have created the secret before a previous attempt lost its response.
+                if (existingByName.Comment?.TrimEnd().EndsWith(RouterRules.Marker(customer.Id), StringComparison.Ordinal) == true
+                    && RouterStatusService.Compare(customer, existingByName).Count == 0)
+                {
+                    customer.RouterSecretId = existingByName.Id;
+                    return $"Secret {existingByName.Name} already exists and matches the saved account settings";
+                }
+                throw new RouterException(RouterErrorKind.Rejected, "The PPPoE secret already exists on the router. Refresh Router Status and verify its settings.");
+            }
+            if (customer.RouterSecretId is { } savedId
+                && await router.FindSecretAsync(savedId, customer.PppoeUsername, ct) is { } byId
+                && byId.Comment?.TrimEnd().EndsWith(RouterRules.Marker(customer.Id), StringComparison.Ordinal) == true)
+                throw new RouterException(RouterErrorKind.Rejected, "This account's router secret exists under a different username. Verify it before retrying.");
+
+            var profiles = await router.ListProfilesAsync(ct);
+            if (!profiles.Any(profile => string.Equals(profile.Name, desired.Profile, StringComparison.Ordinal)))
+                throw new RouterException(RouterErrorKind.NotFound, $"PPP profile '{desired.Profile}' is missing. Use Send to Router on the Internet Plans page, then re-create the account.");
+
+            var created = await router.CreateSecretAsync(desired, ct);
+            customer.RouterSecretId = created.Id;
+            return $"Secret {created.Name} re-created with profile {created.Profile}";
+        }
+
         if (request.Operation == ApprovalOperation.CreatePppoe && string.IsNullOrEmpty(desired.Password))
             throw new RouterException(RouterErrorKind.Rejected, "Enter a usable PPPoE password before sending account creation to the router.");
 
         var existing = await router.FindSecretAsync(customer.RouterSecretId, customer.PppoeUsername, ct);
+        if (request.Operation == ApprovalOperation.ChangePlan && existing is not null
+            && !string.Equals(existing.Name, desired.Name, StringComparison.Ordinal)
+            && existing.Comment?.TrimEnd().EndsWith(RouterRules.Marker(customer.Id), StringComparison.Ordinal) != true)
+            existing = await router.FindSecretAsync(null, customer.PppoeUsername, ct);
 
         if (request.Operation == ApprovalOperation.CreatePppoe)
         {
@@ -273,6 +322,7 @@ internal sealed class RouterProvisioner(
             ApprovalOperation.ChangePlan => "PlanChanged",
             ApprovalOperation.TerminatePppoe => "AccountTerminated",
             ApprovalOperation.DeletePppoe => "AccountDeleted",
+            ApprovalOperation.RecreatePppoe => "AccountRecreated",
             _ => null,
         };
         if (accountEvent is not null)

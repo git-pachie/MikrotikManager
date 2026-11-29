@@ -20,6 +20,9 @@ public enum ApprovalOperation
 
     /// <summary>Manager-only removal of the PPPoE secret. Customer history is retained.</summary>
     DeletePppoe = 6,
+
+    /// <summary>Manager-only recovery of a missing router secret for an existing account.</summary>
+    RecreatePppoe = 7,
 }
 
 public enum ApprovalStatus

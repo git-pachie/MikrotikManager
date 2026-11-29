@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Netora.Application.Abstractions;
 using Netora.Application.Audit;
@@ -17,6 +18,7 @@ using Netora.Infrastructure.Audit;
 using Netora.Infrastructure.Approvals;
 using Netora.Infrastructure.Identity;
 using Netora.Infrastructure.Persistence;
+using Netora.Infrastructure.Pppoe;
 using Netora.Infrastructure.Router;
 using Netora.Infrastructure.Settings;
 using Netora.WebApi.Infrastructure;
@@ -57,6 +59,8 @@ public sealed class IdentityTestHost : IDisposable
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<ISecurityEventWriter, SecurityEventWriter>();
         services.AddScoped<IEmailSettingsProvider, EmailSettingsProvider>();
+        services.AddSingleton<ApprovalEmailNotifier>();
+        services.AddSingleton<IPasswordResetNotifier>(sp => sp.GetRequiredService<ApprovalEmailNotifier>());
         services.AddScoped<IUserAdminService, UserAdminService>();
         services.AddScoped<IProfileService, ProfileService>();
         services.AddScoped<ISettingsService, SettingsService>();
@@ -256,9 +260,15 @@ public class UserAndSettingsTests
     [Fact]
     public async Task Password_reset_unlocks_requires_a_change_and_ends_sessions()
     {
-        using var h = new IdentityTestHost();
+        using var h = new IdentityTestHost(new()
+        {
+            ["Email:Enabled"] = "false",
+            ["Email:From"] = "sender@example.test",
+            ["Email:Smtp:Host"] = "smtp.example.test",
+            ["Email:AppBaseUrl"] = "https://netora.example/portal/?x=1#top",
+        });
         var boss = await h.AddUserAsync("boss", Roles.Manager);
-        await h.AddUserAsync("staff", Roles.Staff);
+        await h.AddUserAsync("staff", Roles.Staff, "staff@example.test");
         await using (var scope = h.Scope())
         {
             var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
@@ -267,13 +277,31 @@ public class UserAndSettingsTests
             Assert.True(await users.IsLockedOutAsync(s!));
         }
         var before = await h.FindAsync("staff");
+        await using var check = h.Scope();
+        var queue = check.ServiceProvider.GetRequiredService<ApprovalEmailNotifier>();
 
         var weak = await Admin(h, s => s.ResetPasswordAsync(before.Id, new ResetPasswordRequest("abc"), IdentityTestHost.Actor(boss), default));
-        var ok = await Admin(h, s => s.ResetPasswordAsync(before.Id, new ResetPasswordRequest("Temp#Pass456"), IdentityTestHost.Actor(boss), default));
-
         Assert.Equal(UserOutcome.ValidationFailed, weak.Outcome);
+        Assert.False(queue.Reader.TryRead(out _));
+
+        var ok = await Admin(h, s => s.ResetPasswordAsync(before.Id, new ResetPasswordRequest("Temp#Pass456", "https://manager.example"), IdentityTestHost.Actor(boss), default));
+
         Assert.Equal(UserOutcome.Ok, ok.Outcome);
-        await using var check = h.Scope();
+        Assert.Equal(PasswordResetEmailStatus.Queued, ok.ResetEmail);
+        Assert.True(queue.Reader.TryRead(out var notice));
+        Assert.Equal(ApprovalNoticeKind.PasswordReset, notice.Kind);
+        Assert.Equal(before.Id, notice.ResetUserId);
+        Assert.False(queue.Reader.TryRead(out _));
+        using var dispatcher = new ApprovalEmailDispatcher(queue, check.ServiceProvider.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<ApprovalEmailDispatcher>.Instance, new PppoePasswordProtector(new EphemeralDataProtectionProvider()));
+        Assert.Equal("staff@example.test", Assert.Single(await dispatcher.RecipientsAsync(notice, default)));
+        var email = ApprovalEmailDispatcher.Compose(notice, new EmailOptions());
+        Assert.Contains("password was reset", email.Subject);
+        Assert.Contains("https://netora.example/portal/login\n", email.Body);
+        Assert.DoesNotContain("Temp#Pass456", email.Body);
+        var body = Assert.IsAssignableFrom<MimeKit.Multipart>(ApprovalEmailDispatcher.PasswordResetBody(email.Body, notice.ResetLoginLink!));
+        Assert.Contains("<a href=\"https://netora.example/portal/login\">Sign in to Netora</a>", body.OfType<MimeKit.TextPart>().Single(p => p.IsHtml).Text);
+
         var um = check.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var after = (await um.FindByNameAsync("staff"))!;
         Assert.True(after.MustChangePassword);
@@ -281,6 +309,32 @@ public class UserAndSettingsTests
         Assert.NotEqual(before.SecurityStamp, after.SecurityStamp);
         Assert.True(await um.CheckPasswordAsync(after, "Temp#Pass456"));
         Assert.False(await um.CheckPasswordAsync(after, IdentityTestHost.Password));
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("https://localhost:7067", null)]
+    [InlineData("https://192.0.2.8:7067/", "https://192.0.2.8:7067/login")]
+    public async Task Password_reset_queues_email_with_or_without_a_sign_in_link(string? webUiAddress, string? expectedLink)
+    {
+        using var h = new IdentityTestHost(new()
+        {
+            ["Email:From"] = "sender@example.test",
+            ["Email:Smtp:Host"] = "smtp.example.test",
+        });
+        var boss = await h.AddUserAsync("boss", Roles.Manager);
+        var staff = await h.AddUserAsync("staff", Roles.Staff, "staff@example.test");
+        var result = await Admin(h, s => s.ResetPasswordAsync(staff.Id, new ResetPasswordRequest("Temp#Pass456", webUiAddress), IdentityTestHost.Actor(boss), default));
+
+        Assert.Equal(UserOutcome.Ok, result.Outcome);
+        Assert.Equal(PasswordResetEmailStatus.Queued, result.ResetEmail);
+        await using var scope = h.Scope();
+        Assert.True(scope.ServiceProvider.GetRequiredService<ApprovalEmailNotifier>().Reader.TryRead(out var notice));
+        Assert.Equal(expectedLink, notice.ResetLoginLink?.AbsoluteUri);
+        var email = ApprovalEmailDispatcher.Compose(notice, new EmailOptions());
+        Assert.Contains("reset your Netora password", email.Body);
+        if (expectedLink is null) Assert.DoesNotContain("Sign in to Netora:", email.Body);
+        else Assert.Contains(expectedLink, email.Body);
     }
 
     // ----- My Profile -----

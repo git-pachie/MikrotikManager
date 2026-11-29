@@ -135,8 +135,20 @@ public static class PppoeLabels
     public static string Router(string status) => status switch
     {
         "Synced" => "In sync",
+        "Missing" => "Missing on router",
+        "Mismatch" => "Configuration mismatch",
+        "Unavailable" => "Unavailable",
+        "NotCreated" => "Not created",
         "Failed" => "Failed",
         _ => "Not sent",
+    };
+
+    public static string RouterPill(string status) => status switch
+    {
+        "Synced" => "active",
+        "Missing" or "Failed" => "terminated",
+        "Mismatch" => "disabled",
+        _ => "unknown",
     };
 
     public static string Operation(string? operation) => operation switch
@@ -147,6 +159,7 @@ public static class PppoeLabels
         "ChangePlan" => "Change Plan",
         "TerminatePppoe" => "Terminate",
         "DeletePppoe" => "Delete PPPoE",
+        "RecreatePppoe" => "Re-create PPPoE",
         _ => operation ?? string.Empty,
     };
 

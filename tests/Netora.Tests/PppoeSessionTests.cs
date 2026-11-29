@@ -15,6 +15,42 @@ namespace Netora.Tests;
 public sealed class PppoeSessionTests
 {
     [Fact]
+    public async Task Router_status_is_compared_live_and_does_not_depend_on_last_provisioning_attempt()
+    {
+        using var fixture = new TestDb();
+        var ids = fixture.Seed();
+        var router = new FakeRouter();
+        await using var db = fixture.NewContext();
+        var normal = await db.Customers.SingleAsync(c => c.Id == ids.Normal);
+        normal.RouterSyncStatus = RouterSyncStatus.Synced;
+        await db.SaveChangesAsync();
+        var queries = new PppoeQueries(db, router);
+
+        async Task<PppoeListItemDto> Row(bool manager)
+            => (await queries.ListAsync(new(), manager, default)).Items.Single(row => row.CustomerId == ids.Normal);
+
+        var missing = await Row(true);
+        Assert.Equal("Missing", missing.RouterStatus);
+        Assert.NotNull(missing.RecreateConcurrencyStamp);
+        Assert.Null((await Row(false)).RecreateConcurrencyStamp);
+        Assert.Equal("Missing", (await queries.GetAsync(ids.Normal, true, default))!.RouterStatus);
+        Assert.Equal("NotCreated", (await queries.ListAsync(new(State: "notcreated"), true, default)).Items.Single().RouterStatus);
+
+        var wrong = router.Add("maria_santos", "Wrong profile");
+        Assert.Equal("Mismatch", (await Row(true)).RouterStatus);
+        router.Secrets.Remove(wrong);
+        router.Add("maria_santos", "Fiber 100 Mbps");
+        normal.RouterSyncStatus = RouterSyncStatus.Failed;
+        await db.SaveChangesAsync();
+        Assert.Equal("Synced", (await Row(true)).RouterStatus);
+
+        router.Down = true;
+        var unavailable = await Row(true);
+        Assert.Equal("Unavailable", unavailable.RouterStatus);
+        Assert.Null(unavailable.RecreateConcurrencyStamp);
+    }
+
+    [Fact]
     public async Task Traffic_sampling_checks_visibility_and_distinguishes_offline_from_router_errors()
     {
         using var fixture = new TestDb();

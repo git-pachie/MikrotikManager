@@ -12,7 +12,7 @@ public sealed class EmailOptions
 {
     public const string SectionName = "Email";
 
-    /// <summary>Master switch. False (the default) sends nothing, whatever the other settings are.</summary>
+    /// <summary>Enables approval and PPPoE operation emails. Password reset emails depend on SMTP and Link Address.</summary>
     public bool Enabled { get; set; }
 
     public SmtpOptions Smtp { get; set; } = new();
@@ -24,6 +24,22 @@ public sealed class EmailOptions
 
     /// <summary>Optional public address of the WebUI, used for links in emails, for example https://netora.example/.</summary>
     public string? AppBaseUrl { get; set; }
+
+    public Uri? PasswordResetLoginLink(string? webUiAddress)
+    {
+        var url = ParseWebAddress(AppBaseUrl);
+        if (url is null)
+        {
+            url = ParseWebAddress(webUiAddress);
+            if (url is null || url.IsLoopback || url.Host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
+                || url.Host is "0.0.0.0" or "[::]") return null;
+        }
+        return new UriBuilder(url) { Path = url.AbsolutePath.TrimEnd('/') + "/login", Query = "", Fragment = "" }.Uri;
+    }
+
+    private static Uri? ParseWebAddress(string? address)
+        => Uri.TryCreate(address, UriKind.Absolute, out var url) && url.Scheme is ("https" or "http")
+            && !string.IsNullOrEmpty(url.Host) && string.IsNullOrEmpty(url.UserInfo) ? url : null;
 
     /// <summary>Why emails cannot be sent, or null when they can.</summary>
     public string? NotReadyReason => Enabled ? ConfigurationIssue : "Disabled";

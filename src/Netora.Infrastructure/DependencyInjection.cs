@@ -77,6 +77,7 @@ public static class DependencyInjection
         services.Configure<Approvals.EmailOptions>(configuration.GetSection(Approvals.EmailOptions.SectionName));
         services.AddSingleton<Approvals.ApprovalEmailNotifier>();
         services.AddSingleton<Netora.Application.Approvals.IApprovalNotifier>(sp => sp.GetRequiredService<Approvals.ApprovalEmailNotifier>());
+        services.AddSingleton<Netora.Application.Users.IPasswordResetNotifier>(sp => sp.GetRequiredService<Approvals.ApprovalEmailNotifier>());
         services.AddHostedService<Approvals.ApprovalEmailDispatcher>();
         services.AddScoped<Approvals.IEmailSettingsProvider, Approvals.EmailSettingsProvider>();
 

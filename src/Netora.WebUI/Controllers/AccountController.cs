@@ -82,7 +82,11 @@ public sealed class AccountController(INetoraApiClient apiClient, ILogger<Accoun
     }
 
     [HttpGet("/access-denied")]
-    public IActionResult AccessDenied() => View();
+    public IActionResult AccessDenied()
+    {
+        Response.StatusCode = StatusCodes.Status403Forbidden;
+        return View();
+    }
 
     private string SafeReturnUrl(string? returnUrl)
         => !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : "/dashboard";

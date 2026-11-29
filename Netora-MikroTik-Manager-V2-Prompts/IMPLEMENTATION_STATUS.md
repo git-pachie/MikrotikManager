@@ -1,6 +1,6 @@
 # Netora V2 implementation tracking
 
-All 18 approved HTML references now have Razor pages connected to the Web API. The visual QA column records prior checks where available. A fresh desktop and mobile comparison in both themes across the full set remains open.
+All 18 approved HTML references have Razor pages connected to the Web API. The page table retains earlier verification. The latest desktop, mobile, light, and dark checks are recorded in the acceptance update below.
 
 | Page | Mockup approved | Razor view | API integrated | Permissions tested | Visual QA | Status |
 |---|---|---|---|---|---|---|
@@ -187,3 +187,12 @@ Managers can save the SMTP host, port, login, password, TLS mode, timeout and ce
 - Notifications lists pending Manager approvals, requester decisions and provisioning outcomes, and approval-email delivery states recorded after the migration. The bell opens the notifications list.
 - Backups is Manager-only. It shows completed SQL Server history and the latest Netora run. It accepts a SQL Server host directory, runs manual copies, and supports a daily Singapore-time schedule. SQL Server storage access, retention on the backup host, and an isolated restore drill are deployment tasks.
 - Migration `OperationsPageHistory` applied to development SQL Server. Verification used automated role-visibility and backup validation tests, development SQL report and history queries, and a build of the Razor views. Live backup and email delivery were not triggered.
+
+## Acceptance update (2026-11-29)
+
+| Module | Verification | Remaining work |
+|---|---|---|
+| 02 Auth and Security | Browser sign-in, logout and Manager/Staff route restrictions verified. OAuth2/OIDC with PKCE is reserved for a future mobile release under 02.04. | Current browser auth scope complete. |
+| 12 Audit and Backups | Development SQL Server backup history is readable and has no completed entries. The API login has backup permission. | Save a separate-volume destination and set the daily Singapore-time schedule and storage retention policy. Run a manual backup and the isolated restore drill in the root README. The current SQL login lacks database creation and restore permissions. |
+| 14 Design and 17 UI Pages | Compared all 18 approved references against the Razor pages at 1440px and 390px in light and dark themes using browser DOM and computed styles. Checked the shared layout, heading and body fonts, backgrounds, navigation, logos, and responsive width. Reviewed 32 routes for overflow, labels, control sizes, and rendering errors. The shared layout and style checks matched. The Add Customer and Edit Customer views use separate titles in place of the combined reference title. | Browser review complete with the requested no-screenshot workflow. |
+| 15 Handoff Testing | Solution build and automated tests, Manager/Staff access checks, mobile navigation, approval modal, CSV export, and PPPoE controls verified. Staff direct navigation to PPPoE import is denied at the Web UI and API. | Live backup, retention, and isolated restore verification. |

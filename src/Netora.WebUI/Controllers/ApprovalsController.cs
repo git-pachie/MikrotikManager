@@ -97,9 +97,9 @@ public class ApprovalsController(INetoraApiClient apiClient) : Controller
     }
 
     [HttpPost("/approvals/{id:long}/retry")]
-    public async Task<IActionResult> Retry(long id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Retry(long id, CancellationToken cancellationToken, [FromForm] bool recreateMissing = false)
     {
-        var result = await apiClient.RetryApprovalAsync(id, cancellationToken);
+        var result = await apiClient.RetryApprovalAsync(id, cancellationToken, recreateMissing);
         if (result.Error?.Code == "not_found") return NotFoundPage();
         if (result.Success && result.Data is { } r)
         {

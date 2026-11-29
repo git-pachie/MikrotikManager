@@ -3,6 +3,13 @@ using Netora.Application.Auth;
 
 namespace Netora.Application.Users;
 
+public interface IPasswordResetNotifier
+{
+    bool PasswordReset(string userId, Uri? loginLink);
+}
+
+public enum PasswordResetEmailStatus { Queued = 0, NoRecipient = 1, SmtpUnavailable = 3, QueueUnavailable = 4 }
+
 public sealed record UserListItemDto(
     string Id,
     string UserName,
@@ -37,7 +44,7 @@ public sealed record UpdateUserRequest(string DisplayName, string? Email, string
 
 public sealed record DeleteUserRequest(string ConcurrencyStamp);
 
-public sealed record ResetPasswordRequest(string TemporaryPassword);
+public sealed record ResetPasswordRequest(string TemporaryPassword, string? WebUiAddress = null);
 
 public sealed record ProfileDto(string Id, string UserName, string DisplayName, string? Email, string Role, string? ThemePreference,
     bool MustChangePassword);
@@ -72,7 +79,7 @@ public enum UserOutcome
 
 /// <param name="Login">A fresh token after the signed-in user changed their own password (the old one stops working).</param>
 public sealed record UserResult(UserOutcome Outcome, IReadOnlyDictionary<string, string[]>? Errors = null, string? UserId = null,
-    LoginResultDto? Login = null);
+    LoginResultDto? Login = null, PasswordResetEmailStatus? ResetEmail = null);
 
 /// <summary>Manager-only user administration (13.01).</summary>
 public interface IUserAdminService

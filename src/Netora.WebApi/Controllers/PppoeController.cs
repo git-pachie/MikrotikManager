@@ -74,7 +74,20 @@ public sealed class PppoeController(IPppoeQueries queries, IPppoeCommands comman
         return deletion.ProvisioningStatus == "Succeeded" ? Ok(response) : Accepted(response);
     }
 
-    /// <summary>PPPoE accounts with counts. Session accepts online or offline. Staff only see accounts they can access.</summary>
+    /// <summary>Manager only. Re-creates a missing router secret from the current, approved account settings.</summary>
+    [HttpPost("{customerId:int}/recreate")]
+    [Authorize(Policy = Policies.ManagerOnly)]
+    public async Task<IActionResult> Recreate(int customerId, [FromBody] RecreatePppoeRequest request, CancellationToken cancellationToken)
+    {
+        var actor = CurrentActor();
+        if (actor is null) return Unauthenticated();
+        var result = await commands.RecreateAsync(customerId, request, actor, cancellationToken);
+        if (result.Outcome != PppoeOutcome.Ok || result.Request is not { } recovery) return Failure(result);
+        var response = ApiResponse<ApprovalRequestDto>.Ok(recovery, HttpContext.TraceIdentifier);
+        return recovery.ProvisioningStatus == "Succeeded" ? Ok(response) : Accepted(response);
+    }
+
+    /// <summary>PPPoE accounts with counts and live router status. Session accepts online or offline.</summary>
     [HttpGet]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [ProducesResponseType(typeof(ApiResponse<PppoeListDto>), StatusCodes.Status200OK)]
