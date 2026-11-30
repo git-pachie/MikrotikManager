@@ -40,6 +40,7 @@ public interface INetoraApiClient
 
     Task<ApiResponse<CreatedCustomerDto>> CreateCustomerAsync(CreateCustomerRequest request, CancellationToken cancellationToken);
     Task<ApiResponse<CustomerDetailDto>> GetCustomerAsync(int id, CancellationToken cancellationToken);
+    Task<ApiResponse<CustomerUsageDto>> GetCustomerUsageAsync(int id, CustomerUsagePeriod period, CancellationToken cancellationToken);
     Task<ApiResponse<object>> DeleteCustomerAsync(int id, DeleteCustomerRequest request, CancellationToken cancellationToken);
     Task<ApiResponse<UpdatedCustomerDto>> UpdateCustomerAsync(int id, UpdateCustomerRequest request, CancellationToken cancellationToken);
     Task<ApiResponse<AttachmentDto>> UploadAttachmentAsync(int customerId, Stream content, string fileName, CancellationToken cancellationToken);
@@ -163,6 +164,9 @@ public sealed class NetoraApiClient(HttpClient httpClient, ILogger<NetoraApiClie
 
     public Task<ApiResponse<CreatedCustomerDto>> CreateCustomerAsync(CreateCustomerRequest request, CancellationToken cancellationToken)
         => SendAsync<CreatedCustomerDto>(HttpMethod.Post, "api/v1/customers", request, cancellationToken);
+
+    public Task<ApiResponse<CustomerUsageDto>> GetCustomerUsageAsync(int id, CustomerUsagePeriod period, CancellationToken cancellationToken)
+        => SendAsync<CustomerUsageDto>(HttpMethod.Get, $"api/v1/customers/{id}/data-usage?period={period}", null, cancellationToken);
 
     public Task<ApiResponse<CustomerDetailDto>> GetCustomerAsync(int id, CancellationToken cancellationToken)
         => SendAsync<CustomerDetailDto>(HttpMethod.Get, $"api/v1/customers/{id}", null, cancellationToken);

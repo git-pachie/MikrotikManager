@@ -15,6 +15,8 @@ public interface ICustomerQueries
     /// <param name="viewerIsManager">From the server-side role. Controls visibility and the IsEditable flag.</param>
     Task<CustomerDetailDto?> GetDetailAsync(int id, bool viewerIsManager, CancellationToken cancellationToken);
 
+    Task<CustomerUsageDto?> GetUsageAsync(int id, CustomerUsagePeriod period, bool viewerIsManager, CancellationToken cancellationToken);
+
     /// <summary>
     /// True when the customer exists and is Manager-only. For the server log only (CustomerAccessDenied, 18.02);
     /// never use it to change what Staff see.

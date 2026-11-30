@@ -124,6 +124,21 @@ public sealed class CustomersController(ICustomerQueries customers, ICustomerCom
     }
 
     /// <summary>
+    /// Reads the saved PPPoE counters for a visible customer.
+    /// </summary>
+    [HttpGet("{id:int}/data-usage")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Usage(int id, CustomerUsagePeriod period = CustomerUsagePeriod.Day,
+        CancellationToken cancellationToken = default)
+    {
+        var usage = await customers.GetUsageAsync(id, period, IsManager, cancellationToken);
+        var traceId = HttpContext.TraceIdentifier;
+        return usage is null
+            ? NotFound(ApiResponse<CustomerUsageDto>.Fail("not_found", "Customer not found.", traceId))
+            : Ok(ApiResponse<CustomerUsageDto>.Ok(usage, traceId));
+    }
+
+    /// <summary>
     /// Edits a customer's profile. Status is not editable here (approvals and router provisioning own it).
     /// PPPoE Username and Internet Plan of an Active or Disabled customer are locked, and Terminated customers are
     /// read-only. Send the ConcurrencyStamp read with the customer; a stale stamp returns 409.

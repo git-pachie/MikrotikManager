@@ -92,6 +92,20 @@ public class CustomersController(INetoraApiClient apiClient) : Controller
         });
     }
 
+    [HttpGet("/customers/{id:int}/data-usage")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Usage(int id, CustomerUsagePeriod period = CustomerUsagePeriod.Day,
+        CancellationToken cancellationToken = default)
+    {
+        if (!ModelState.IsValid) return BadRequest();
+        var result = await apiClient.GetCustomerUsageAsync(id, period, cancellationToken);
+        if (result.Error?.Code == "not_found") return NotFound();
+        if (result.Error?.Code == "unauthorized") return Unauthorized();
+        return result.Success && result.Data is not null
+            ? Json(result.Data)
+            : StatusCode(StatusCodes.Status503ServiceUnavailable);
+    }
+
     [HttpGet("/customers/{id:int}/pppoe-traffic")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> PppoeTraffic(int id, CancellationToken cancellationToken)

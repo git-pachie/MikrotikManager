@@ -112,6 +112,7 @@
         <button type="button" class="detail-tab" id="tab-onu" data-tab="onu" role="tab" aria-selected="false" aria-controls="pane-onu" tabindex="-1">ONU History</button>
         <button type="button" class="detail-tab" id="tab-attachments" data-tab="attachments" role="tab" aria-selected="false" aria-controls="pane-attachments" tabindex="-1">Attachments</button>
         <button type="button" class="detail-tab" id="tab-activity" data-tab="activity" role="tab" aria-selected="false" aria-controls="pane-activity" tabindex="-1">Activity &amp; Audit</button>
+        <button type="button" class="detail-tab" id="tab-usage" data-tab="usage" role="tab" aria-selected="false" aria-controls="pane-usage" tabindex="-1">Data Usage</button>
     </div>
 
     <div class="detail-tab-pane" id="pane-overview" data-pane="overview" role="tabpanel" aria-labelledby="tab-overview">
@@ -333,6 +334,48 @@
             </div>
         }
     </div>
+    <div class="detail-tab-pane customer-usage" id="pane-usage" data-pane="usage" role="tabpanel" aria-labelledby="tab-usage"
+         data-usage-url="@Url.Action("Usage", "Customers", new { id = d.Id })" hidden>
+        <div class="section-head customer-usage-heading">
+            <div>
+                <h3>PPPoE Data Usage</h3>
+                <p class="module-note">Singapore time · Weeks start on Monday</p>
+            </div>
+            <div class="field">
+                <label for="usage-period">Group by</label>
+                <select id="usage-period" class="form-select">
+                    <option value="Hours">Hours</option>
+                    <option value="Day" selected>Day</option>
+                    <option value="Week">Week</option>
+                    <option value="Month">Month</option>
+                    <option value="Year">Year</option>
+                </select>
+            </div>
+        </div>
+        <p class="module-note" role="status" data-usage-status></p>
+        <button type="button" class="btn btn-outline" data-usage-retry hidden>Retry</button>
+        <div data-usage-results hidden>
+            <dl class="customer-usage-totals">
+                <div><dt class="usage-download">Download</dt><dd data-usage-download></dd></div>
+                <div><dt class="usage-upload">Upload</dt><dd data-usage-upload></dd></div>
+            </dl>
+            <div class="customer-usage-scroll" aria-hidden="true">
+                <div class="customer-usage-chart" data-usage-chart>
+                    <div class="customer-usage-axis" data-usage-axis></div>
+                    <div class="customer-usage-bars" data-usage-bars></div>
+                </div>
+            </div>
+            <details class="customer-usage-values">
+                <summary>View usage by period</summary>
+                <div class="table-scroll">
+                    <table class="customers-table detail-table" aria-label="Recorded data usage by period">
+                        <thead><tr><th scope="col">Period start</th><th scope="col">Download</th><th scope="col">Upload</th></tr></thead>
+                        <tbody data-usage-values></tbody>
+                    </table>
+                </div>
+            </details>
+        </div>
+    </div>
 </section>
 @if (d.Attachments.Any(a => a.FileType is "PNG" or "JPG"))
 {
@@ -358,6 +401,7 @@
 }
 @section Scripts {
     <script src="~/js/details.js" asp-append-version="true"></script>
+    <script src="~/js/customer-usage.js" asp-append-version="true"></script>
     <script src="~/js/pppoe-traffic.js" asp-append-version="true"></script>
     <script src="~/js/attachments.js" asp-append-version="true"></script>
     <script src="~/js/pppoe-password.js" asp-append-version="true"></script>

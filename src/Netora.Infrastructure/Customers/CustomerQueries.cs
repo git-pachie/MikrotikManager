@@ -117,6 +117,65 @@ internal sealed class CustomerQueries(NetoraDbContext db, IOptions<AttachmentOpt
             customer.PppoeDeletedAtUtc is null && !string.IsNullOrEmpty(customer.PppoePasswordProtected));
     }
 
+    public async Task<CustomerUsageDto?> GetUsageAsync(int id, CustomerUsagePeriod period, bool viewerIsManager,
+        CancellationToken cancellationToken)
+    {
+        if (!await db.Customers.AsNoTracking().AnyAsync(c => c.Id == id && (viewerIsManager || !c.IsManagerOnly), cancellationToken))
+            return null;
+
+        var now = DateTimeOffset.UtcNow;
+        var local = now.ToOffset(TimeSpan.FromHours(8));
+        var today = new DateTimeOffset(local.Date, local.Offset);
+        var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        var month = today.AddDays(1 - today.Day);
+        var year = month.AddMonths(1 - month.Month);
+        var starts = period switch
+        {
+            CustomerUsagePeriod.Hours => Enumerable.Range(-23, 24).Select(i => today.AddHours(local.Hour + i)),
+            CustomerUsagePeriod.Day => Enumerable.Range(-6, 7).Select(i => today.AddDays(i)),
+            CustomerUsagePeriod.Week => Enumerable.Range(-6, 7).Select(i => monday.AddDays(i * 7)),
+            CustomerUsagePeriod.Month => Enumerable.Range(-5, 6).Select(i => month.AddMonths(i)),
+            CustomerUsagePeriod.Year => Enumerable.Range(-4, 5).Select(i => year.AddYears(i)),
+            _ => throw new ArgumentOutOfRangeException(nameof(period)),
+        };
+        var buckets = starts.Select(start => new CustomerUsageBucket(start, null, null)).ToArray();
+        var fromUtc = buckets[0].StartsAt.ToUniversalTime();
+        var hoursPerGroup = period == CustomerUsagePeriod.Hours ? 1 : 24;
+
+        // Group in SQL by hour or Singapore calendar day. Combine daily totals into longer periods below.
+        var groups = await (
+            from sample in db.PppoeUsageSamples.AsNoTracking()
+            join poll in db.PppoeUsagePolls.AsNoTracking() on sample.PollId equals poll.Id
+            where sample.CustomerId == id && poll.SampledAtUtc >= fromUtc && poll.SampledAtUtc <= now
+                && (sample.UploadDeltaBytes != null || sample.DownloadDeltaBytes != null)
+            group sample by EF.Functions.DateDiffHour(fromUtc, poll.SampledAtUtc) / hoursPerGroup into g
+            orderby g.Key
+            select new
+            {
+                Offset = g.Key,
+                Upload = g.Count(s => s.UploadDeltaBytes != null) == 0 ? (decimal?)null : g.Sum(s => s.UploadDeltaBytes),
+                Download = g.Count(s => s.DownloadDeltaBytes != null) == 0 ? (decimal?)null : g.Sum(s => s.DownloadDeltaBytes),
+            }).ToListAsync(cancellationToken);
+
+        var index = 0;
+        foreach (var group in groups)
+        {
+            var start = fromUtc.AddHours(group.Offset * hoursPerGroup);
+            while (index + 1 < buckets.Length && buckets[index + 1].StartsAt <= start)
+                index++;
+            var bucket = buckets[index];
+            buckets[index] = bucket with
+            {
+                UploadBytes = AddUsage(bucket.UploadBytes, group.Upload),
+                DownloadBytes = AddUsage(bucket.DownloadBytes, group.Download),
+            };
+        }
+
+        return new CustomerUsageDto(buckets);
+    }
+
+    private static decimal? AddUsage(decimal? total, decimal? bytes) => bytes is null ? total : (total ?? 0) + bytes;
+
     public Task<bool> IsManagerOnlyAsync(int id, CancellationToken cancellationToken)
         => db.Customers.AsNoTracking().AnyAsync(c => c.Id == id && c.IsManagerOnly, cancellationToken);
 

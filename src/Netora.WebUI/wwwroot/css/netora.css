@@ -361,3 +361,45 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .pppoe-traffic-rates .traffic-peak strong { white-space: nowrap; }
 .pppoe-traffic canvas { display: block; width: 100%; height: clamp(150px, 28vw, 232px); }
 #traffic-status { margin-top: 8px; }
+
+.customer-usage {
+    --usage-height: clamp(145px, 24vw, 240px);
+    --usage-download: #07894b;
+    --usage-upload: #0666f5;
+}
+[data-bs-theme=dark] .customer-usage {
+    --usage-download: #8cde74;
+    --usage-upload: #79afff;
+}
+.customer-usage-heading { flex-wrap: wrap; gap: 12px 20px; }
+.customer-usage-heading .module-note { margin: 3px 0 0; }
+.customer-usage-heading select { min-width: 120px; }
+.customer-usage [data-usage-status]:empty,
+.customer-usage [data-usage-retry][hidden] { display: none; }
+.customer-usage-totals { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 18px; }
+.customer-usage-totals > div { padding: 8px 12px; min-width: 130px; border: 1px solid var(--border); border-radius: 8px; }
+.customer-usage-totals dt { display: flex; align-items: center; gap: 7px; font-size: 12px; }
+.customer-usage-totals dt::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: currentColor; }
+.customer-usage-totals dd { margin: 0; font-size: 18px; font-weight: 600; }
+.customer-usage .usage-download { color: var(--usage-download); }
+.customer-usage .usage-upload { color: var(--usage-upload); }
+.customer-usage-scroll { overflow-x: auto; padding: 10px 0 4px; }
+.customer-usage-chart { display: flex; gap: 10px; min-width: 370px; color: var(--muted); font-size: 11px; }
+.customer-usage-chart.hourly { min-width: 930px; }
+.customer-usage-axis {
+    flex: none; height: calc(var(--usage-height) + 12px); margin-top: -6px;
+    display: flex; flex-direction: column; justify-content: space-between; text-align: end; line-height: 12px;
+}
+.customer-usage-bars { display: flex; flex: 1; min-width: 0; }
+.customer-usage-column { flex: 1; min-width: 0; text-align: center; }
+.customer-usage-pair {
+    height: var(--usage-height); display: flex; justify-content: center; align-items: end; gap: 3px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(to bottom, var(--border) 1px, transparent 1px) repeat-y top / 100% 25%;
+}
+.customer-usage-pair .usage-bar { display: block; width: 28%; max-width: 32px; background: currentColor; border-radius: 3px 3px 0 0; }
+.customer-usage-label { display: block; margin: 5px 2px 0; white-space: nowrap; }
+.customer-usage-values { margin-top: 12px; }
+.customer-usage-values summary { cursor: pointer; color: var(--ink); }
+.customer-usage-values .table-scroll { margin-top: 10px; }
+.customer-usage-values tbody th { border-top: 1px solid var(--border); font-weight: 500; }
