@@ -25,6 +25,8 @@ public static class PppoeResultMapper
             PppoeOutcome.Forbidden => controller.StatusCode(StatusCodes.Status403Forbidden, ApiResponse<object>.Fail("forbidden", "This action requires the Manager role.", t)),
             PppoeOutcome.DeletionInProgress => controller.Conflict(ApiResponse<object>.Fail("pppoe_deletion_in_progress", "A deletion request already exists for this account. Open its approval details to see the result or retry.", t)),
             PppoeOutcome.PasswordUnavailable => controller.Conflict(ApiResponse<object>.Fail("password_unavailable", "Netora has no readable saved password for this PPPoE account.", t)),
+            PppoeOutcome.RouterProfileChanged => controller.Conflict(ApiResponse<object>.Fail("router_profile_changed", "The router profile changed. Review the current profile and try again.", t)),
+            PppoeOutcome.RouterProfileUnavailable => controller.Conflict(ApiResponse<object>.Fail("router_profile_unavailable", "Netora could not verify the profile of a unique PPPoE account on the router. Refresh Router Status and try again.", t)),
             _ => throw new InvalidOperationException($"Unhandled outcome {result.Outcome}"),
         };
     }

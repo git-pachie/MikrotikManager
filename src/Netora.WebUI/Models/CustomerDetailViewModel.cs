@@ -46,6 +46,7 @@ public sealed class CustomerDetailViewModel
         "AttachmentUploaded" => "Attachment uploaded",
         "AttachmentDeleted" => "Attachment deleted",
         "PppoeSessionDisconnected" => "Force disconnect PPPoE session",
+        "PppoeProfileSavedFromRouter" => "PPPoE profile saved from router",
         _ => action,
     };
 

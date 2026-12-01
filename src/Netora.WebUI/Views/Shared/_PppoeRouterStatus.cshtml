@@ -1,0 +1,16 @@
+@model (int CustomerId, string Username, string? RouterStatus)
+@{
+    var status = Model.RouterStatus ?? "Unavailable";
+    var label = PppoeLabels.Router(status);
+    var pill = PppoeLabels.RouterPill(status);
+}
+@if (status == "Mismatch")
+{
+    <a class="pill @pill text-decoration-underline" asp-controller="Diagnostics" asp-action="Index"
+       asp-route-customerId="@Model.CustomerId" asp-route-check="mismatch" asp-fragment="diagnostic-results"
+       aria-label="@label for @Model.Username — compare SQL Server and MikroTik settings">@label</a>
+}
+else
+{
+    <span class="pill @pill">@label</span>
+}

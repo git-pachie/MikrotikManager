@@ -2,12 +2,15 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Netora.Application.Customers;
 using Netora.Application.Customers.Attachments;
+using Netora.Application.Router;
 using Netora.Domain.Customers;
 using Netora.Infrastructure.Persistence;
+using Netora.Infrastructure.Router;
 
 namespace Netora.Infrastructure.Customers;
 
-internal sealed class CustomerQueries(NetoraDbContext db, IOptions<AttachmentOptions> attachmentOptions) : ICustomerQueries
+internal sealed class CustomerQueries(NetoraDbContext db, IOptions<AttachmentOptions> attachmentOptions,
+    IRouterClient? router = null) : ICustomerQueries
 {
     public async Task<CustomerListDto> ListAsync(CustomerListQuery query, bool includeManagerOnly, CancellationToken cancellationToken)
     {
@@ -59,17 +62,23 @@ internal sealed class CustomerQueries(NetoraDbContext db, IOptions<AttachmentOpt
             {
                 c.Id, c.FirstName, c.LastName, c.PppoeUsername, PlanName = c.Plan.Name, NapBox = c.Nap.Code, c.OnuSerial, c.Status, c.CreatedAtUtc,
                 c.PppoeDeletionRequestedAtUtc, c.PppoeDeletedAtUtc,
+                c.RouterSecretId, RouterProfile = c.PppoeProfileOverride ?? c.Plan.RouterProfile, c.PppoeRemoteAddress, c.PppoeLocalAddress,
             })
             .ToListAsync(cancellationToken);
 
+        var secrets = router is not null && rows.Any(c => c.PppoeDeletedAtUtc is null)
+            ? await PppoeRouterSnapshot.ReadAsync(router, cancellationToken)
+            : null;
         var items = rows.Select(c => new CustomerListItemDto(
                 c.Id, $"{c.LastName}, {c.FirstName}", c.PppoeUsername, c.PlanName, c.NapBox, c.OnuSerial,
                 c.Status.ToString(), c.CreatedAtUtc,
                 includeManagerOnly && c.PppoeDeletionRequestedAtUtc is null && c.PppoeDeletedAtUtc is null,
-                c.PppoeDeletedAtUtc is not null))
+                c.PppoeDeletedAtUtc is not null,
+                c.PppoeDeletedAtUtc is not null ? "Deleted" : secrets?.Status(c.Id, c.RouterSecretId, c.PppoeUsername,
+                    c.Status, c.RouterProfile, c.PppoeRemoteAddress, c.PppoeLocalAddress) ?? "Unavailable"))
             .ToList();
 
-        return new CustomerListDto(items, totalMatching, page, pageSize, stats, napOptions, planOptions, containsSample);
+        return new CustomerListDto(items, totalMatching, page, pageSize, stats, napOptions, planOptions, containsSample, router?.Mode);
     }
 
     public async Task<CustomerFormOptionsDto> GetFormOptionsAsync(bool includeManagerOnly, CancellationToken cancellationToken)

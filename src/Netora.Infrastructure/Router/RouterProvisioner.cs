@@ -205,8 +205,8 @@ internal sealed class RouterProvisioner(
         var desired = new RouterSecretWrite(
             customer.PppoeUsername,
             PppoePasswordMask.IsMasked(password) ? null : password,
-            // The account uses the plan's mapped PPP profile. Provisioning expects that profile to exist already.
-            customer.Plan.RouterProfile,
+            // Provisioning expects the account's effective profile to exist already.
+            customer.EffectivePppoeProfile,
             Disabled: customer.Status is CustomerStatus.Disabled or CustomerStatus.Terminated,
             RouterRules.Comment(customer.Id, customer.PppoeComment),
             customer.PppoeRemoteAddress,

@@ -26,8 +26,49 @@ internal sealed class PppoeCommands(
     IPppoePasswordProtector passwords,
     IApprovalNotifier notifier,
     Router.IRouterProvisioner provisioner,
-    ILogger<PppoeCommands> logger) : IPppoeCommands
+    ILogger<PppoeCommands> logger,
+    Router.IRouterClient router) : IPppoeCommands
 {
+    public async Task<PppoeResult> SaveRouterProfileAsync(int customerId, SavePppoeRouterProfileRequest request,
+        CustomerActor actor, CancellationToken cancellationToken)
+    {
+        if (!actor.IsManager) return new(PppoeOutcome.Forbidden);
+        var customer = await customers.FindForUpdateAsync(customerId, includeManagerOnly: true, cancellationToken);
+        if (customer is null || customer.PppoeDeletedAtUtc is not null) return new(PppoeOutcome.NotFound);
+        if (customer.PppoeDeletionRequestedAtUtc is not null) return new(PppoeOutcome.DeletionInProgress);
+        if (customer.Status is not (CustomerStatus.Active or CustomerStatus.Disabled)) return new(PppoeOutcome.NotAllowedInCurrentState);
+        if (!string.Equals(customer.ConcurrencyStamp, request.ConcurrencyStamp, StringComparison.Ordinal)) return new(PppoeOutcome.Conflict);
+        if (await approvals.FindPendingAsync(customerId, cancellationToken) is not null) return new(PppoeOutcome.RequestAlreadyPending);
+
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(TimeSpan.FromSeconds(5));
+        Router.RouterSecret? secret;
+        try
+        {
+            var matches = (await router.ListSecretsAsync(budget.Token, includePasswords: false))
+                .Where(s => string.Equals(s.Name, customer.PppoeUsername, StringComparison.Ordinal)).Take(2).ToList();
+            secret = matches.Count == 1 ? matches[0] : null;
+        }
+        catch (Router.RouterException) { return new(PppoeOutcome.RouterProfileUnavailable); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new(PppoeOutcome.RouterProfileUnavailable);
+        }
+
+        var profile = PppoeStates.AssignedRouterProfile(secret, customer.PppoeUsername);
+        if (profile is null) return new(PppoeOutcome.RouterProfileUnavailable);
+        if (!string.Equals(profile, request.Profile, StringComparison.Ordinal)) return new(PppoeOutcome.RouterProfileChanged);
+        if (string.Equals(customer.EffectivePppoeProfile, profile, StringComparison.Ordinal)) return new(PppoeOutcome.NoChanges);
+
+        var now = DateTimeOffset.UtcNow;
+        customer.PppoeProfileOverride = profile == customer.Plan.RouterProfile ? null : profile;
+        customer.UpdatedAtUtc = now;
+        customer.UpdatedByUserId = actor.UserId;
+        var activity = Activity(customerId, "PppoeProfileSavedFromRouter", "Changed: MikroTik PPP profile", actor, now);
+        var saved = await customers.UpdateAsync(customer, request.ConcurrencyStamp, activity, cancellationToken);
+        return new(saved == CustomerSaveResult.Saved ? PppoeOutcome.Ok : PppoeOutcome.Conflict);
+    }
+
     public async Task<PppoePasswordResult> RevealPasswordAsync(int customerId, CustomerActor actor, CancellationToken cancellationToken)
     {
         if (!actor.IsManager) return new(PppoeOutcome.Forbidden);

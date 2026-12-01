@@ -82,13 +82,20 @@ internal sealed class RouterStatusService(NetoraDbContext db, IRouterClient rout
         var expected = c.PppoeDeletedAtUtc is null && c.Status != CustomerStatus.PendingApproval;
         try
         {
-            var secret = await router.FindSecretAsync(c.RouterSecretId, c.PppoeUsername, routerToken);
-            var session = secret is null || !checkSession ? null : await router.FindActiveSessionAsync(secret.Name, routerToken);
+            var snapshot = await PppoeRouterSnapshot.LoadAsync(router, routerToken);
+            var (secret, duplicate) = snapshot.Find(c.Id, c.RouterSecretId, c.PppoeUsername);
+            var session = checkSession && (secret is not null || duplicate)
+                ? await router.FindActiveSessionAsync(secret?.Name ?? c.PppoeUsername, routerToken) : null;
             var addresses = secret is not null && string.Equals(secret.Name, c.PppoeUsername, StringComparison.Ordinal)
                 ? await GetAddressesAsync(secret, routerToken, cancellationToken) : null;
-            return new RouterStatusDto(router.Mode, true, null, now, secret is not null, expected,
-                secret is null ? null : secret.Disabled ? "Disabled" : "Enabled",
-                session is not null, session?.Address, session?.Uptime, secret?.Profile, c.Plan.RouterProfile, Compare(c, secret), addresses);
+            var comparison = duplicate
+                ? [new("PPPoE username", "One secret per username", "Multiple secrets with this username", false)]
+                : CompareSettings(c.PppoeUsername, c.Status, c.EffectivePppoeProfile, c.PppoeRemoteAddress,
+                    c.PppoeLocalAddress, secret, c.PppoeDeletedAtUtc is not null);
+            return new RouterStatusDto(router.Mode, true, null, now, secret is not null || duplicate, expected,
+                duplicate ? "Multiple matching secrets" : secret is null ? null : secret.Disabled ? "Disabled" : "Enabled",
+                session is not null, session?.Address, session?.Uptime, secret?.Profile, c.EffectivePppoeProfile,
+                Differences(comparison), addresses, comparison);
         }
         catch (RouterException ex)
         {
@@ -104,7 +111,7 @@ internal sealed class RouterStatusService(NetoraDbContext db, IRouterClient rout
             (activity ?? NullActivityLog.Instance).Write(new ActivityEvent(ActivityCategories.MikroTik, "RouterError",
                 ActivityOutcomes.Failure, ActivityTargets.Customer(c.Id), $"step=StatusCheck kind={kind} mode={router.Mode}",
                 ActivityLevel.Warning));
-            return new RouterStatusDto(router.Mode, false, DiagnosticError(kind), now, false, expected, null, false, null, null, null, c.Plan.RouterProfile, []);
+            return new RouterStatusDto(router.Mode, false, DiagnosticError(kind), now, false, expected, null, false, null, null, null, c.EffectivePppoeProfile, []);
         }
     }
 
@@ -157,47 +164,44 @@ internal sealed class RouterStatusService(NetoraDbContext db, IRouterClient rout
     };
 
     internal static List<RouterMismatchDto> Compare(Customer c, RouterSecret? secret)
-        => Compare(c.PppoeUsername, c.Status, c.Plan.RouterProfile, c.PppoeRemoteAddress, c.PppoeLocalAddress,
+        => Compare(c.PppoeUsername, c.Status, c.EffectivePppoeProfile, c.PppoeRemoteAddress, c.PppoeLocalAddress,
             secret, c.PppoeDeletedAtUtc is not null);
 
     internal static List<RouterMismatchDto> Compare(string username, CustomerStatus status, string profile,
         string? remote, string? local, RouterSecret? secret, bool deleted = false)
-    {
-        var list = new List<RouterMismatchDto>();
-        if (deleted)
-        {
-            if (secret is not null)
-                list.Add(new("PPPoE secret", "Deleted", "Exists on the router"));
-            return list;
-        }
-        if (status == CustomerStatus.PendingApproval)
-        {
-            if (secret is not null)
-                list.Add(new("PPPoE secret", "Not created yet (waiting for approval)", "Already exists on the router"));
-            return list;
-        }
-        if (secret is null)
-        {
-            list.Add(new("PPPoE secret", "Exists", "Missing on the router"));
-            return list;
-        }
+        => Differences(CompareSettings(username, status, profile, remote, local, secret, deleted));
 
-        void Check(string field, string? expected, string? actual)
+    private static List<RouterMismatchDto> Differences(IEnumerable<RouterSettingComparisonDto> settings)
+        => settings.Where(row => !row.Matches).Select(row => new RouterMismatchDto(row.Field, row.Expected, row.Actual)).ToList();
+
+    private static List<RouterSettingComparisonDto> CompareSettings(string username, CustomerStatus status, string profile,
+        string? remote, string? local, RouterSecret? secret, bool deleted)
+    {
+        if (deleted)
+            return [new("PPPoE secret", "Deleted", secret is null ? "Absent" : "Exists on the router", secret is null)];
+        if (status == CustomerStatus.PendingApproval)
+            return [new("PPPoE secret", "Not created yet (waiting for approval)",
+                secret is null ? "Absent" : "Already exists on the router", secret is null)];
+        if (secret is null)
+            return [new("PPPoE secret", "Exists", "Missing on the router", false)];
+
+        static RouterSettingComparisonDto Check(string field, string? expected, string? actual)
         {
             var e = string.IsNullOrWhiteSpace(expected) ? null : expected.Trim();
             var a = string.IsNullOrWhiteSpace(actual) ? null : actual.Trim();
-            if (!string.Equals(e, a, StringComparison.Ordinal)) list.Add(new(field, e ?? "(not set)", a ?? "(not set)"));
+            return new(field, e ?? "(not set)", a ?? "(not set)", string.Equals(e, a, StringComparison.Ordinal));
         }
 
-        Check("PPPoE Username", username, secret.Name);
-        if (secret.Service is not (null or "" or "pppoe" or "any")) Check("PPP Service", "pppoe", secret.Service);
-        // Expected is the plan's mapped PPP profile (module 05), not the plan name.
-        Check("Profile (Internet Plan)", profile, secret.Profile);
         var shouldBeDisabled = status is CustomerStatus.Disabled or CustomerStatus.Terminated;
-        if (shouldBeDisabled != secret.Disabled)
-            list.Add(new("Secret state", shouldBeDisabled ? "Disabled" : "Enabled", secret.Disabled ? "Disabled" : "Enabled"));
-        Check("Remote Address", remote, secret.RemoteAddress);
-        Check("Local Address", local, secret.LocalAddress);
-        return list;
+        var service = Check("PPP Service", "pppoe", secret.Service);
+        return
+        [
+            Check("PPPoE Username", username, secret.Name),
+            Check(RouterMismatchDto.ProfileField, profile, secret.Profile),
+            Check("Secret state", shouldBeDisabled ? "Disabled" : "Enabled", secret.Disabled ? "Disabled" : "Enabled"),
+            service with { Matches = service.Matches || secret.Service is null or "" or "any" },
+            Check("Local Address", local, secret.LocalAddress),
+            Check("Remote Address", remote, secret.RemoteAddress),
+        ];
     }
 }

@@ -87,6 +87,19 @@ public sealed class PppoeController(IPppoeQueries queries, IPppoeCommands comman
         return recovery.ProvisioningStatus == "Succeeded" ? Ok(response) : Accepted(response);
     }
 
+    [HttpPut("{customerId:int}/router-profile")]
+    [Authorize(Policy = Policies.ManagerOnly)]
+    public async Task<IActionResult> SaveRouterProfile(int customerId, [FromBody] SavePppoeRouterProfileRequest request,
+        CancellationToken cancellationToken)
+    {
+        var actor = CurrentActor();
+        if (actor is null) return Unauthenticated();
+        var result = await commands.SaveRouterProfileAsync(customerId, request, actor, cancellationToken);
+        return result.Outcome is PppoeOutcome.Ok or PppoeOutcome.NoChanges
+            ? Ok(ApiResponse<object>.Ok(new { changed = result.Outcome == PppoeOutcome.Ok }, HttpContext.TraceIdentifier))
+            : Failure(result);
+    }
+
     /// <summary>PPPoE accounts with counts and live router status. Session accepts online or offline.</summary>
     [HttpGet]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]

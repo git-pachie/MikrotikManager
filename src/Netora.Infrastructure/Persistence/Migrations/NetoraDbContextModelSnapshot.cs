@@ -429,6 +429,10 @@ namespace Netora.Infrastructure.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<string>("PppoeProfileOverride")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("PppoeRemoteAddress")
                         .HasMaxLength(45)
                         .HasColumnType("nvarchar(45)");

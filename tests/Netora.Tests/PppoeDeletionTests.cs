@@ -87,7 +87,10 @@ public sealed class PppoeDeletionTests
         Assert.Equal("Failed", first.Request!.ProvisioningStatus);
         Assert.Empty(fixture.Notifier.Deletions);
         Assert.Equal(CustomerStatus.Active, (await db.Customers.SingleAsync(c => c.Id == ids.Normal)).Status);
-        Assert.NotNull(await new PppoeQueries(db).GetAsync(ids.Normal, true, default));
+        var detail = (await new PppoeQueries(db).GetAsync(ids.Normal, true, default))!;
+        Assert.True(detail.DeletionInProgress);
+        Assert.Equal(first.Request.Id, detail.DeletionRequestId);
+        Assert.False(detail.CanRequestDisable);
         Assert.Equal(PppoeOutcome.DeletionInProgress, (await commands.SubmitAsync(ids.Normal,
             new SubmitPppoeRequest("Disable", null), TestDb.Manager, default)).Outcome);
 
@@ -97,6 +100,29 @@ public sealed class PppoeDeletionTests
         Assert.Equal("Succeeded", retry.Result!.Status);
         Assert.Equal(1, router.Deletes);
         Assert.Single(fixture.Notifier.Deletions);
+    }
+
+    [Fact]
+    public async Task A_historical_deletion_does_not_hide_disable_for_an_active_account()
+    {
+        using var fixture = new TestDb();
+        var ids = fixture.Seed();
+        await using var db = fixture.NewContext();
+        var historical = new ApprovalRequest
+        {
+            CustomerId = ids.Normal,
+            Operation = ApprovalOperation.DeletePppoe,
+            Status = ApprovalStatus.Approved,
+            ProvisioningStatus = ProvisioningStatus.Succeeded,
+        };
+        db.ApprovalRequests.Add(historical);
+        await db.SaveChangesAsync();
+
+        var detail = (await new PppoeQueries(db).GetAsync(ids.Normal, true, default))!;
+        Assert.False(detail.DeletionInProgress);
+        Assert.Null(detail.DeletionRequestId);
+        Assert.True(detail.CanRequestDisable);
+        Assert.Contains(detail.RecentRequests, request => request.Id == historical.Id);
     }
 
     [Fact]
@@ -148,7 +174,7 @@ public sealed class PppoeDeletionTests
 
     private static PppoeCommands Commands(NetoraDbContext db, TestDb fixture, RouterProvisioner provisioner)
         => new(new UpdatePppoeRequestValidator(), new CustomerRepository(db), new ApprovalRepository(db),
-            Passwords, fixture.Notifier, provisioner, NullLogger<PppoeCommands>.Instance);
+            Passwords, fixture.Notifier, provisioner, NullLogger<PppoeCommands>.Instance, new FakeRouter());
 
     private sealed class ActivityRecorder : IActivityLog
     {

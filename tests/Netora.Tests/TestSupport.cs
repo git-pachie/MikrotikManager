@@ -94,7 +94,8 @@ public sealed class TestDb : IDisposable
 
     public NetoraDbContext NewContext() => new(options);
 
-    internal CustomerQueries Queries(NetoraDbContext db) => new(db, Microsoft.Extensions.Options.Options.Create(new AttachmentOptions()));
+    internal CustomerQueries Queries(NetoraDbContext db, Netora.Application.Router.IRouterClient? router = null) =>
+        new(db, Microsoft.Extensions.Options.Options.Create(new AttachmentOptions()), router);
 
     /// <summary>Approval notices sent by the commands built from this database.</summary>
     public RecordingNotifier Notifier { get; } = new();
@@ -110,14 +111,15 @@ public sealed class TestDb : IDisposable
         NullLogger<CustomerCommands>.Instance);
 
     internal Netora.Application.Pppoe.PppoeCommands PppoeCommands(NetoraDbContext db,
-        Netora.Application.Router.IRouterProvisioner? provisioner = null) => new(
+        Netora.Application.Router.IRouterProvisioner? provisioner = null, Netora.Application.Router.IRouterClient? router = null) => new(
         new Netora.Application.Pppoe.UpdatePppoeRequestValidator(),
         new CustomerRepository(db),
         new Netora.Infrastructure.Pppoe.ApprovalRepository(db),
         Passwords,
         Notifier,
         provisioner ?? Provisioner,
-        NullLogger<Netora.Application.Pppoe.PppoeCommands>.Instance);
+        NullLogger<Netora.Application.Pppoe.PppoeCommands>.Instance,
+        router ?? new FakeRouter());
 
     /// <summary>Router stand-in for the approval tests: records the calls and leaves requests "NotSent".</summary>
     public RecordingProvisioner Provisioner { get; } = new();

@@ -10,6 +10,25 @@ namespace Netora.WebUI.Controllers;
 
 public class PppoeController(INetoraApiClient apiClient) : Controller
 {
+    [HttpPost("/pppoe/{id:int}/router-profile")]
+    public async Task<IActionResult> SaveRouterProfile(int id, string? profile, string? concurrencyStamp, CancellationToken cancellationToken)
+    {
+        if (!User.IsInRole("Manager")) return Forbid();
+        if (string.IsNullOrWhiteSpace(profile))
+        {
+            TempData[CustomersController.ErrorKey] = "Select the profile currently assigned on the router.";
+            return Redirect($"/pppoe/{id}");
+        }
+
+        var result = await apiClient.SavePppoeRouterProfileAsync(id, new(profile, concurrencyStamp ?? string.Empty), cancellationToken);
+        if (result.Error?.Code == "not_found") return NotFoundPage();
+        if (result.Success)
+            TempData[CustomersController.ToastKey] = "The router profile is saved for this PPPoE account in Netora.";
+        else
+            TempData[CustomersController.ErrorKey] = result.Error?.Message ?? "The router profile could not be saved.";
+        return Redirect($"/pppoe/{id}");
+    }
+
     [HttpPost("/pppoe/{id:int}/disconnect")]
     public async Task<IActionResult> Disconnect(int id, string? sessionReference, CancellationToken ct)
     {

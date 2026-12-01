@@ -29,6 +29,7 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(c => c.PppoeRemoteAddress).HasMaxLength(45);
         builder.Property(c => c.PppoeLocalAddress).HasMaxLength(45);
         builder.Property(c => c.PppoeComment).HasMaxLength(200);
+        builder.Property(c => c.PppoeProfileOverride).HasMaxLength(Customer.MaxPppoeProfileLength);
         builder.Property(c => c.RouterSyncStatus).HasConversion<string>().HasMaxLength(20);
         builder.Property(c => c.ConcurrencyStamp).HasMaxLength(32).IsRequired().IsConcurrencyToken();
         builder.Property(c => c.Status).HasConversion<string>().HasMaxLength(20);

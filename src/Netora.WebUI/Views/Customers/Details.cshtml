@@ -188,7 +188,7 @@
                 <span>PPPoE Password</span>
                 <partial name="_PppoePassword" model="@(new PppoePasswordViewModel(d.Id, d.PppoePasswordSet))" />
             </div>
-            <div><span>Profile (expected)</span><strong>@d.PlanName</strong></div>
+            <div><span>Profile (expected)</span><strong>@(rs?.ExpectedProfile ?? "—")</strong></div>
             <div><span>Profile (router)</span><strong>@(rs?.ActualProfile ?? "—")</strong></div>
             <div><span>Configuration Mismatch</span><strong>@(rs is not { Reachable: true } ? "Not checked" : rs.Mismatches.Count == 0 ? "None" : $"{rs.Mismatches.Count} difference(s)")</strong></div>
         </div>

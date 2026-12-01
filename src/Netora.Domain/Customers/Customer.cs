@@ -50,6 +50,7 @@ public sealed class Customer
     /// <summary>Sets the plan and its ID together, so code never has one without the other.</summary>
     public void SetPlan(Plans.InternetPlan plan)
     {
+        if (PlanId != plan.Id) PppoeProfileOverride = null;
         Plan = plan;
         PlanId = plan.Id;
     }
@@ -126,6 +127,12 @@ public sealed class Customer
 
     /// <summary>RouterOS secret comment.</summary>
     public string? PppoeComment { get; set; }
+
+    public const int MaxPppoeProfileLength = 100;
+
+    public string? PppoeProfileOverride { get; set; }
+
+    public string EffectivePppoeProfile => PppoeProfileOverride ?? Plan.RouterProfile;
 
     /// <summary>Whether the router matches the database. Always NotSent until module 09 connects a router.</summary>
     public RouterSyncStatus RouterSyncStatus { get; set; } = RouterSyncStatus.NotSent;

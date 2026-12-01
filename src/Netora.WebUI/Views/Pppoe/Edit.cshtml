@@ -73,6 +73,31 @@
     </div>
 </section>
 
+@if (d.SavedProfile is not null)
+{
+    <section class="panel module-panel" aria-labelledby="pppoe-profile-title">
+        <div class="module-head"><h2 id="pppoe-profile-title">MikroTik PPP Profile</h2></div>
+        <div class="detail-fields">
+            <div><span>Saved in Netora</span><strong>@d.SavedProfile</strong></div>
+            <div><span>Assigned on @(d.Session?.RouterMode == "Mock" ? "the mock router" : "MikroTik")</span><strong>@(d.ProfileOnRouter ?? "Unavailable")</strong></div>
+        </div>
+        @if (d.CanSaveRouterProfile)
+        {
+            <form method="post" asp-controller="Pppoe" asp-action="SaveRouterProfile" asp-route-id="@d.CustomerId" class="state-form">
+                <input type="hidden" name="concurrencyStamp" value="@d.ConcurrencyStamp">
+                <label class="state-note">Profile to save in Netora
+                    <select name="profile" required>
+                        <option value="">Choose a profile</option>
+                        <option value="@d.ProfileOnRouter">@d.ProfileOnRouter</option>
+                    </select>
+                </label>
+                <button type="submit" class="btn btn-primary">Save Profile</button>
+            </form>
+            <p class="module-note">Saves this customer’s profile in Netora. The Internet Plan and the router settings stay as they are.</p>
+        }
+    </section>
+}
+
 <section class="panel module-panel">
     <div class="module-head">
         <h2>Account State</h2>
@@ -82,9 +107,15 @@
         </div>
     </div>
 
-    @if (d.DeletionRequestId is { } deletionId)
+    @if (d.DeletionInProgress || d.DeletionRequestId is not null)
     {
-        <div class="detail-alert" role="status">Deletion requested. <a href="/approvals/@deletionId">View router result</a>.</div>
+        <div class="detail-alert" role="status">
+            Deletion requested. Account changes are locked during deletion.
+            @if (d.DeletionRequestId is { } deletionId)
+            {
+                <a href="/approvals/@deletionId">View router result</a>
+            }
+        </div>
     }
     else if (pending is not null)
     {
@@ -127,7 +158,7 @@
                 }
                 @managerNote
             </p>
-            <form id="account-state-change" method="post" asp-controller="Pppoe" asp-action="Submit" asp-route-id="@d.CustomerId" class="state-form"
+            <form id="account-state-change" tabindex="-1" method="post" asp-controller="Pppoe" asp-action="Submit" asp-route-id="@d.CustomerId" class="state-form"
                   data-confirm="@(Model.IsManager ? $"{op} this account now?" : $"Send a request to {op.ToLowerInvariant()} this account?")">
                 <input type="hidden" name="operation" value="@op">
                 <label class="state-note">Reason (optional)<input name="reason" maxlength="500" placeholder="Why is this change needed?"></label>
@@ -196,15 +227,16 @@
             <p class="module-note">Save the new password below, then enable the account to send it to MikroTik.</p>
         }
     }
-    else if (d.AccountState == "Enabled")
+    else if (d.CanRequestDisable && !d.DeletionInProgress && d.DeletionRequestId is null)
     {
         <p class="module-note">Disable the account to unlock password editing.</p>
-        @if (d.CanRequestDisable)
-        {
-            <div class="module-actions">
-                <a class="btn btn-outline" href="#account-state-change">@(Model.IsManager ? "Go to Disable Account" : "Go to Request Disable")</a>
-            </div>
-        }
+        <div class="module-actions">
+            <a class="btn btn-outline" href="#account-state-change">@(Model.IsManager ? "Go to Disable Account" : "Go to Request Disable")</a>
+        </div>
+    }
+    else if (d.AccountState == "Enabled")
+    {
+        <p class="module-note">See Account State for the request blocking password edits.</p>
     }
 </section>
 

@@ -482,7 +482,7 @@ public class RouterTests
         Assert.True(status!.Reachable);
         Assert.True(status.SecretFound);
         Assert.Equal("Disabled", status.SecretState);
-        Assert.Contains(status.Mismatches, m => m.Field == "Profile (Internet Plan)" && m.Expected == "Fiber 100 Mbps" && m.Actual == "Fiber 30 Mbps");
+        Assert.Contains(status.Mismatches, m => m.Field == "PPP Profile" && m.Expected == "Fiber 100 Mbps" && m.Actual == "Fiber 30 Mbps");
         Assert.Contains(status.Mismatches, m => m.Field == "Secret state" && m.Expected == "Enabled");
         Assert.Equal(0, router.Updates);
         Assert.True(status.SessionActive);   // An established session can outlive a change to the secret.

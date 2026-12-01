@@ -19,7 +19,8 @@ public class PppoeTests
         new PppoePasswordProtector(new EphemeralDataProtectionProvider()),
         new RecordingNotifier(),
         new RecordingProvisioner(),
-        NullLogger<PppoeCommands>.Instance);
+        NullLogger<PppoeCommands>.Instance,
+        new FakeRouter());
 
     private static async Task<PppoeDetailDto> Get(TestDb t, int id, bool manager = true)
     {

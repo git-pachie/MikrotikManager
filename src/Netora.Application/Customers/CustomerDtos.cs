@@ -28,7 +28,8 @@ public sealed record CustomerListItemDto(
     string Status,
     DateTimeOffset CreatedAtUtc,
     bool CanDeletePppoe = false,
-    bool PppoeDeleted = false);
+    bool PppoeDeleted = false,
+    string? RouterStatus = null);
 
 /// <summary>Counts over every customer the caller may see (Manager-only rows are excluded for Staff).</summary>
 public sealed record CustomerStatsDto(int Total, int Active, int Disabled, int Terminated, int UnknownNap);
@@ -41,7 +42,8 @@ public sealed record CustomerListDto(
     CustomerStatsDto Stats,
     IReadOnlyList<string> NapOptions,
     IReadOnlyList<string> PlanOptions,
-    bool ContainsSampleData);
+    bool ContainsSampleData,
+    string? RouterMode = null);
 
 public sealed record CustomerActivityDto(
     DateTimeOffset OccurredAtUtc,

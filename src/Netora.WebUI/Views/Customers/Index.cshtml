@@ -63,7 +63,7 @@
             </div>
         </div>
         <div class="field">
-            <label for="status">Status</label>
+            <label for="status">Customer Status</label>
             <select id="status" name="status">
                 @foreach (var (value, label) in CustomerListViewModel.StatusOptions)
                 {
@@ -95,22 +95,27 @@
         <a href="/customers" class="btn"><svg class="icon"><use href="#refresh" /></svg>Reset</a>
     </form>
 
+    @if (data.RouterMode == "Mock")
+    {
+        <p class="module-note">PPPoE status uses the mock router.</p>
+    }
     <div class="table-scroll">
         <table class="customers-table">
             <thead>
                 <tr>
                     <th>#</th>
-                    @foreach (var (column, label) in new[] { ("name", "Customer Name"), ("username", "PPPoE Username"), ("plan", "Plan"), ("nap", "NAP Box"), ("onu", "ONU Serial"), ("status", "Status"), ("created", "Created") })
+                    @foreach (var (column, label) in new[] { ("name", "Customer Name"), ("username", "PPPoE Username"), ("plan", "Plan"), ("nap", "NAP Box"), ("onu", "ONU Serial"), ("status", "Customer Status"), ("created", "Created") })
                     {
                         <th aria-sort="@Model.AriaSort(column)"><a class="th-sort" href="@Model.SortUrl(column)">@label<span class="sort-mark" aria-hidden="true">@(Model.SortBy == column ? (Model.Descending ? "▼" : "▲") : "")</span></a></th>
                     }
+                    <th>PPPoE on Router</th>
                     <th>Actions</th>
                 </tr>
             </thead>
             <tbody>
                 @if (data.Items.Count == 0)
                 {
-                    <tr><td colspan="9" style="text-align:center;padding:28px">No matching customers found.</td></tr>
+                    <tr><td colspan="10" style="text-align:center;padding:28px">No matching customers found.</td></tr>
                 }
                 @{ var rowNumber = (data.Page - 1) * data.PageSize; }
                 @foreach (var c in data.Items)
@@ -120,10 +125,7 @@
                     <tr>
                         <td>@rowNumber</td>
                         <td class="name"><a class="customer-link" href="/customers/@c.Id">@c.Name</a></td>
-                        <td>
-                            @c.PppoeUsername
-                            @if (c.PppoeDeleted) { <span class="pill terminated">Deleted</span> }
-                        </td>
+                        <td>@c.PppoeUsername</td>
                         <td>@c.PlanName</td>
                         <td><span class="pill @(unknownNap ? "unknown" : "nap")">@c.NapBox</span></td>
                         <td>@(string.IsNullOrEmpty(c.OnuSerial) ? "—" : c.OnuSerial)</td>
@@ -137,6 +139,9 @@
                             </span>
                         </td>
                         <td>@c.CreatedAtUtc.ToLocalTime().ToString("MMM d, yyyy", CultureInfo.InvariantCulture)</td>
+                        <td>
+                            <partial name="_PppoeRouterStatus" model="(c.Id, c.PppoeUsername, c.RouterStatus)" />
+                        </td>
                         <td>
                             <div class="actions">
                                 @if (c.Status == "Terminated" && !User.IsInRole("Manager"))

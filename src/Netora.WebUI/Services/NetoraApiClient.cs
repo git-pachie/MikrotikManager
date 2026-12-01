@@ -57,6 +57,7 @@ public interface INetoraApiClient
     Task<ApiResponse<PppoePasswordDto>> RevealPppoePasswordAsync(int customerId, CancellationToken cancellationToken);
     Task<ApiResponse<ApprovalRequestDto>> DeletePppoeAccountAsync(int customerId, DeletePppoeRequest request, CancellationToken cancellationToken);
     Task<ApiResponse<ApprovalRequestDto>> RecreatePppoeAccountAsync(int customerId, RecreatePppoeRequest request, CancellationToken cancellationToken);
+    Task<ApiResponse<PppoeChangedDto>> SavePppoeRouterProfileAsync(int customerId, SavePppoeRouterProfileRequest request, CancellationToken cancellationToken);
     Task<ApiResponse<PppoeChangedDto>> UpdatePppoeAccountAsync(int customerId, UpdatePppoeRequest request, CancellationToken cancellationToken);
     Task<ApiResponse<ApprovalRequestDto>> SubmitPppoeRequestAsync(int customerId, SubmitPppoeRequest request, CancellationToken cancellationToken);
     Task<ApiResponse<ApprovalRequestDto>> DecidePppoeRequestAsync(int customerId, long requestId, DecidePppoeRequest decision, CancellationToken cancellationToken);
@@ -228,6 +229,9 @@ public sealed class NetoraApiClient(HttpClient httpClient, ILogger<NetoraApiClie
 
     public Task<ApiResponse<PppoePasswordDto>> RevealPppoePasswordAsync(int customerId, CancellationToken cancellationToken)
         => SendAsync<PppoePasswordDto>(HttpMethod.Post, $"api/v1/pppoe/{customerId}/password", null, cancellationToken);
+
+    public Task<ApiResponse<PppoeChangedDto>> SavePppoeRouterProfileAsync(int customerId, SavePppoeRouterProfileRequest request, CancellationToken cancellationToken)
+        => SendAsync<PppoeChangedDto>(HttpMethod.Put, $"api/v1/pppoe/{customerId}/router-profile", request, cancellationToken);
 
     public Task<ApiResponse<PppoeChangedDto>> UpdatePppoeAccountAsync(int customerId, UpdatePppoeRequest request, CancellationToken cancellationToken)
         => SendAsync<PppoeChangedDto>(HttpMethod.Put, $"api/v1/pppoe/{customerId}", request, cancellationToken);

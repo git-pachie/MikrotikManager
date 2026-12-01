@@ -92,7 +92,11 @@ public sealed record PppoeDetailDto(
     bool CanDelete = false,
     long? DeletionRequestId = null,
     PppoeSessionDto? Session = null,
-    string? RouterStatus = null);
+    string? RouterStatus = null,
+    string? SavedProfile = null,
+    string? ProfileOnRouter = null,
+    bool CanSaveRouterProfile = false,
+    bool DeletionInProgress = false);
 
 public sealed record PppoeSessionDto(bool? Connected, string RouterMode, string? DisconnectReference = null);
 public sealed record DisconnectPppoeRequest(string? SessionReference);
@@ -106,6 +110,7 @@ public interface IPppoeSessionCommands
 
 public sealed record DeletePppoeRequest(string ConcurrencyStamp);
 public sealed record RecreatePppoeRequest(string ConcurrencyStamp);
+public sealed record SavePppoeRouterProfileRequest(string Profile, string ConcurrencyStamp);
 
 /// <summary>Edit PPPoE form. Leave <see cref="NewPassword"/> empty to keep the current password.</summary>
 public sealed record UpdatePppoeRequest(
@@ -206,6 +211,8 @@ public enum PppoeOutcome
 
     DeletionInProgress,
     PasswordUnavailable,
+    RouterProfileChanged,
+    RouterProfileUnavailable,
 }
 
 public sealed record PppoeResult(PppoeOutcome Outcome, IReadOnlyDictionary<string, string[]>? Errors = null,
@@ -231,6 +238,8 @@ public interface IPppoeCommands
 
     Task<PppoeResult> DeleteAsync(int customerId, DeletePppoeRequest request, CustomerActor actor, CancellationToken cancellationToken);
     Task<PppoeResult> RecreateAsync(int customerId, RecreatePppoeRequest request, CustomerActor actor, CancellationToken cancellationToken);
+
+    Task<PppoeResult> SaveRouterProfileAsync(int customerId, SavePppoeRouterProfileRequest request, CustomerActor actor, CancellationToken cancellationToken);
 
     Task<PppoeResult> UpdateAsync(int customerId, UpdatePppoeRequest request, CustomerActor actor, CancellationToken cancellationToken);
 
@@ -275,6 +284,11 @@ public interface IApprovalRepository
 
 public static class PppoeStates
 {
+    public static string? AssignedRouterProfile(Router.RouterSecret? secret, string username)
+        => secret is { Profile: { Length: <= Customer.MaxPppoeProfileLength } profile }
+            && secret.Name == username && secret.Service is (null or "" or "pppoe" or "any")
+            && !string.IsNullOrWhiteSpace(profile) && !profile.Any(char.IsControl) ? profile : null;
+
     public static string AccountState(CustomerStatus status) => status switch
     {
         CustomerStatus.Active => "Enabled",

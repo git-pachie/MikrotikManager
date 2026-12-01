@@ -120,7 +120,8 @@ public sealed record RouterStatusDto(
     string? ActualProfile,
     string ExpectedProfile,
     IReadOnlyList<RouterMismatchDto> Mismatches,
-    PppoeRouterAddressesDto? Addresses = null);
+    PppoeRouterAddressesDto? Addresses = null,
+    IReadOnlyList<RouterSettingComparisonDto>? Comparison = null);
 
 public sealed record PppoeRouterAddressesDto(string? Local, string? Remote, bool LocalFromProfile, bool RemoteFromProfile);
 
@@ -129,7 +130,12 @@ public sealed record PppoeTrafficCounters(string ConnectionKey, decimal Download
 public sealed record PppoeTrafficSampleDto(string State, DateTimeOffset SampledAtUtc, PppoeTrafficCounters? Counters = null);
 
 /// <summary>A difference between SQL Server and the router. Shown, never fixed automatically (09.04).</summary>
-public sealed record RouterMismatchDto(string Field, string Expected, string Actual);
+public sealed record RouterMismatchDto(string Field, string Expected, string Actual)
+{
+    public const string ProfileField = "PPP Profile";
+}
+
+public sealed record RouterSettingComparisonDto(string Field, string Expected, string Actual, bool Matches);
 
 public interface IRouterStatusService
 {

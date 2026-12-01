@@ -139,6 +139,7 @@ public static class PppoeLabels
         "Mismatch" => "Configuration mismatch",
         "Unavailable" => "Unavailable",
         "NotCreated" => "Not created",
+        "Deleted" => "Deleted",
         "Failed" => "Failed",
         _ => "Not sent",
     };
@@ -146,7 +147,7 @@ public static class PppoeLabels
     public static string RouterPill(string status) => status switch
     {
         "Synced" => "active",
-        "Missing" or "Failed" => "terminated",
+        "Missing" or "Failed" or "Deleted" => "terminated",
         "Mismatch" => "disabled",
         _ => "unknown",
     };

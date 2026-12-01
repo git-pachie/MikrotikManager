@@ -74,7 +74,8 @@ internal sealed class PppoeQueries(NetoraDbContext db, IRouterClient? router = n
             .Select(c => new
             {
                 c.Id, c.FirstName, c.LastName, c.PppoeUsername, PlanName = c.Plan.Name, c.Status, c.RouterSyncStatus,
-                c.RouterSecretId, c.Plan.RouterProfile, c.PppoeRemoteAddress, c.PppoeLocalAddress, c.ConcurrencyStamp,
+                c.RouterSecretId, RouterProfile = c.PppoeProfileOverride ?? c.Plan.RouterProfile,
+                c.PppoeRemoteAddress, c.PppoeLocalAddress, c.ConcurrencyStamp,
                 PasswordSet = c.PppoePasswordProtected != null,
                 DeletePending = c.PppoeDeletionRequestedAtUtc != null,
                 Pending = pending.Where(r => r.CustomerId == c.Id).Select(r => (ApprovalOperation?)r.Operation).FirstOrDefault(),
@@ -84,18 +85,12 @@ internal sealed class PppoeQueries(NetoraDbContext db, IRouterClient? router = n
         if (session is null && rows.Count > 0)
             active = await ReadActiveNamesAsync(cancellationToken);
         var secrets = rows.Count > 0 && router is not null
-            ? await ReadRouterAsync(ct => router.ListSecretsAsync(ct, includePasswords: false), cancellationToken)
+            ? await PppoeRouterSnapshot.ReadAsync(router, cancellationToken)
             : null;
-        var byName = secrets?.ToLookup(s => s.Name, StringComparer.Ordinal);
-        var byId = secrets?.ToLookup(s => s.Id, StringComparer.Ordinal);
         var items = rows.Select(r =>
         {
-            var matches = byName?[r.PppoeUsername];
-            var secret = matches?.FirstOrDefault() ?? (r.RouterSecretId is { } id ? byId?[id].FirstOrDefault(s =>
-                s.Comment?.TrimEnd().EndsWith(RouterRules.Marker(r.Id), StringComparison.Ordinal) == true) : null);
-            var routerStatus = secrets is null ? "Unavailable"
-                : matches?.Skip(1).Any() == true ? "Mismatch"
-                : LiveRouterStatus(r.PppoeUsername, r.Status, r.RouterProfile, r.PppoeRemoteAddress, r.PppoeLocalAddress, secret);
+            var routerStatus = secrets?.Status(r.Id, r.RouterSecretId, r.PppoeUsername, r.Status, r.RouterProfile,
+                r.PppoeRemoteAddress, r.PppoeLocalAddress) ?? "Unavailable";
             var canRecreate = viewerIsManager && !r.DeletePending && routerStatus == "Missing"
                 && r.Status is CustomerStatus.Active or CustomerStatus.Disabled;
             return new PppoeListItemDto(
@@ -109,7 +104,7 @@ internal sealed class PppoeQueries(NetoraDbContext db, IRouterClient? router = n
     }
 
     private Task<HashSet<string>?> ReadActiveNamesAsync(CancellationToken ct)
-        => router is null ? Task.FromResult<HashSet<string>?>(null) : ReadRouterAsync(async token =>
+        => router is null ? Task.FromResult<HashSet<string>?>(null) : PppoeRouterSnapshot.TryReadAsync(async token =>
             (await router.ListActivePppoeSessionsAsync(token)).Select(s => s.Name).ToHashSet(StringComparer.Ordinal), ct);
 
     public async Task<PppoeDetailDto?> GetAsync(int customerId, bool viewerIsManager, CancellationToken cancellationToken)
@@ -124,22 +119,24 @@ internal sealed class PppoeQueries(NetoraDbContext db, IRouterClient? router = n
             .Take(10)
             .ToListAsync(cancellationToken);
         var pending = requests.FirstOrDefault(r => r.Status == ApprovalStatus.Pending);
-        var canChange = c.PppoeDeletionRequestedAtUtc is null && c.CanBeChangedBy(viewerIsManager);
-        var session = router is null ? null : await ReadRouterAsync(async ct =>
+        var deletionInProgress = c.PppoeDeletionRequestedAtUtc is not null;
+        var deletionRequestId = deletionInProgress ? requests.FirstOrDefault(r => r.Operation == ApprovalOperation.DeletePppoe
+            && r.Status == ApprovalStatus.Approved && r.ProvisioningStatus is ProvisioningStatus.NotSent or ProvisioningStatus.Failed)?.Id : null;
+        var canChange = !deletionInProgress && c.CanBeChangedBy(viewerIsManager);
+        var session = router is null ? null : await PppoeRouterSnapshot.TryReadAsync(async ct =>
         {
             var active = await router.FindActiveSessionAsync(c.PppoeUsername, ct);
             return new PppoeSessionDto(active is not null, router.Mode,
                 viewerIsManager && active?.Reference is { } reference ? $"{router.Mode}:{reference}" : null);
         }, cancellationToken) ?? new PppoeSessionDto(null, router.Mode);
-        var routerStatus = router is null ? null : await ReadRouterAsync(async ct =>
-        {
-            var secret = await router.FindSecretAsync(null, c.PppoeUsername, ct);
-            if (secret is null && c.RouterSecretId is { } id
-                && await router.FindSecretAsync(id, c.PppoeUsername, ct) is { } byId
-                && byId.Comment?.TrimEnd().EndsWith(RouterRules.Marker(c.Id), StringComparison.Ordinal) == true)
-                secret = byId;
-            return LiveRouterStatus(c.PppoeUsername, c.Status, c.Plan.RouterProfile, c.PppoeRemoteAddress, c.PppoeLocalAddress, secret);
-        }, cancellationToken);
+        var secrets = router is null ? null : await PppoeRouterSnapshot.ReadAsync(router, cancellationToken);
+        var (secret, duplicate) = secrets?.Find(c.Id, c.RouterSecretId, c.PppoeUsername) ?? (null, false);
+        var routerStatus = secrets is null ? "Unavailable" : duplicate ? "Mismatch"
+            : PppoeRouterSnapshot.LiveStatus(c.PppoeUsername, c.Status, c.EffectivePppoeProfile,
+                c.PppoeRemoteAddress, c.PppoeLocalAddress, secret);
+        var profileOnRouter = PppoeStates.AssignedRouterProfile(secret, c.PppoeUsername);
+        var canSaveProfile = viewerIsManager && canChange && pending is null && c.Status is (CustomerStatus.Active or CustomerStatus.Disabled)
+            && !string.IsNullOrWhiteSpace(profileOnRouter) && profileOnRouter != c.EffectivePppoeProfile;
 
         return new PppoeDetailDto(
             c.Id, Customer.DisplayId(c.Id), Name(c.FirstName, c.LastName), c.Status.ToString(), PppoeStates.AccountState(c.Status),
@@ -156,22 +153,9 @@ internal sealed class PppoeQueries(NetoraDbContext db, IRouterClient? router = n
             // A rejected creation can be sent for approval again.
             CanResubmitCreate: canChange && pending is null && PppoeStates.Fits(ApprovalOperation.CreatePppoe, c.Status),
             CanDelete: viewerIsManager && canChange,
-            DeletionRequestId: requests.FirstOrDefault(r => r.Operation == ApprovalOperation.DeletePppoe)?.Id,
-            Session: session, RouterStatus: routerStatus ?? "Unavailable");
-    }
-
-    private static string LiveRouterStatus(string username, CustomerStatus status, string profile, string? remote, string? local, RouterSecret? secret)
-        => secret is null
-            ? status == CustomerStatus.PendingApproval ? "NotCreated" : "Missing"
-            : RouterStatusService.Compare(username, status, profile, remote, local, secret).Count == 0 ? "Synced" : "Mismatch";
-
-    private static async Task<T?> ReadRouterAsync<T>(Func<CancellationToken, Task<T>> read, CancellationToken ct) where T : class
-    {
-        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        budget.CancelAfter(TimeSpan.FromSeconds(5));
-        try { return await read(budget.Token); }
-        catch (RouterException) { return null; }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+            DeletionRequestId: deletionRequestId,
+            Session: session, RouterStatus: routerStatus, SavedProfile: c.EffectivePppoeProfile,
+            ProfileOnRouter: profileOnRouter, CanSaveRouterProfile: canSaveProfile, DeletionInProgress: deletionInProgress);
     }
 
     private static IOrderedQueryable<Customer> Sort(IQueryable<Customer> source, PppoeListQuery query, IQueryable<ApprovalRequest> pending)

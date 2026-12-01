@@ -131,7 +131,7 @@
                                 <span class="pill pending">@PppoeLabels.Operation(a.PendingOperation) requested</span>
                             }
                         </td>
-                        <td><span class="pill @PppoeLabels.RouterPill(a.RouterStatus ?? "Unavailable")">@PppoeLabels.Router(a.RouterStatus ?? "Unavailable")</span></td>
+                        <td><partial name="_PppoeRouterStatus" model="(a.CustomerId, a.PppoeUsername, a.RouterStatus)" /></td>
                         <td>
                             <a class="btn btn-primary" href="/pppoe/@a.CustomerId">View</a>
                             @if (a.RecreateConcurrencyStamp is { } stamp)

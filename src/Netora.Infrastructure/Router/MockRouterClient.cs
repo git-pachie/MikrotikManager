@@ -222,11 +222,14 @@ internal sealed class MockRouterClient(
                     RateLimit = p is { UploadMbps: { } up, DownloadMbps: { } down } ? RouterRules.RateLimit(up, down) : null,
                 });
         }
+        var profileNames = state.PppProfiles.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var c in customers)
         {
+            if (profileNames.Add(c.EffectivePppoeProfile))
+                state.PppProfiles.Add(new MockProfile { Id = $"*P{++state.NextId:X}", Name = c.EffectivePppoeProfile });
             state.Secrets.Add(new MockSecret
             {
-                Id = $"*{++state.NextId:X}", Name = c.PppoeUsername, Password = "mock-password", Profile = c.Plan.RouterProfile,
+                Id = $"*{++state.NextId:X}", Name = c.PppoeUsername, Password = "mock-password", Profile = c.EffectivePppoeProfile,
                 Disabled = c.Status != CustomerStatus.Active, Comment = RouterRules.Comment(c.Id, null), Service = "pppoe",
                 RemoteAddress = c.PppoeRemoteAddress, LocalAddress = c.PppoeLocalAddress,
                 Online = c.Status == CustomerStatus.Active && state.NextId % 4 != 0,
