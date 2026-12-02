@@ -13,3 +13,7 @@
 .auth-info{background:var(--thead);color:var(--ink);border-radius:8px;padding:10px 12px;font-size:12.5px}
 .signout-form{margin:0}
 [data-bs-theme=dark] .auth-error{background:#4a1d26;color:#ffc9d0}
+
+/* Implementation addition: use the same flat surfaces as the signed-in pages. */
+.auth-brand { background: var(--sidebar-surface); }
+.auth-error, .auth-info { border-radius: var(--control-radius); }

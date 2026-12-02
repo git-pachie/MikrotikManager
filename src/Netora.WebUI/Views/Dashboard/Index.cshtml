@@ -18,23 +18,35 @@
 }
 <section class="stats dashboard-stats" aria-label="Service overview">
     <article class="stat" style="--stat-color:#087af7;--stat-tint:#e5f0ff">
-        <div class="stat-icon"><svg class="icon"><use href="#users" /></svg></div>
-        <div><div class="stat-label">Total Customers</div><div class="stat-value">@Model.Total</div><span>Netora records</span></div>
+        <div class="stat-icon" aria-hidden="true"><svg class="icon"><use href="#users" /></svg></div>
+        <div class="dashboard-stat-content">
+            <div class="stat-label">Total Customers</div>
+            <div class="stat-value">@Model.Total</div>
+            <div class="dashboard-stat-note">All customer statuses</div>
+        </div>
     </article>
     <article class="stat" style="--stat-color:#008349;--stat-tint:#e1f7e8">
-        <div class="stat-icon"><svg class="icon"><use href="#wifi" /></svg></div>
-        <div><div class="stat-label">Active Services</div><div class="stat-value">@Model.Active</div><span>Netora account status</span></div>
+        <div class="stat-icon" aria-hidden="true"><svg class="icon"><use href="#wifi" /></svg></div>
+        <div class="dashboard-stat-content">
+            <div class="stat-label">Active Services</div>
+            <div class="stat-value">@Model.Active</div>
+            <div class="dashboard-stat-note">Netora account status</div>
+        </div>
     </article>
     <article class="stat" style="--stat-color:#a35a00;--stat-tint:#fff1ce">
-        <div class="stat-icon"><svg class="icon"><use href="#clipboard" /></svg></div>
-        <div><div class="stat-label">Pending Approvals</div><div class="stat-value">@Model.PendingRequests</div><span>Manager review needed</span></div>
+        <div class="stat-icon" aria-hidden="true"><svg class="icon"><use href="#clipboard" /></svg></div>
+        <div class="dashboard-stat-content">
+            <div class="stat-label">Pending Approvals</div>
+            <div class="stat-value">@Model.PendingRequests</div>
+            <div class="dashboard-stat-note">Awaiting Manager review</div>
+        </div>
     </article>
     <article class="stat" style="--stat-color:#6845b3;--stat-tint:#eee8fc">
-        <div class="stat-icon"><svg class="icon"><use href="#pulse" /></svg></div>
-        <div>
+        <div class="stat-icon" aria-hidden="true"><svg class="icon"><use href="#pulse" /></svg></div>
+        <div class="dashboard-stat-content">
             <div class="stat-label">Router Health</div>
-            <div class="stat-value">@(Model.Router.Mode == "Mock" ? "Mock" : Model.Router.Reachable ? "Online" : "Unavailable")</div>
-            <span>Checked @CustomerDetailViewModel.DateTime(Model.Router.CheckedAtUtc)</span>
+            <div class="stat-value dashboard-router-value">@(Model.Router.Mode == "Mock" ? "Mock" : Model.Router.Reachable ? "Online" : "Unavailable")</div>
+            <div class="dashboard-stat-note">Checked <time datetime="@Model.Router.CheckedAtUtc.ToString("O")">@CustomerDetailViewModel.DateTime(Model.Router.CheckedAtUtc)</time></div>
         </div>
     </article>
 </section>

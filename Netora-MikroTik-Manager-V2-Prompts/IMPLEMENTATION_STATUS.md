@@ -203,3 +203,9 @@ Managers can save the SMTP host, port, login, password, TLS mode, timeout and ce
 - Managers can save the profile currently assigned on MikroTik from the PPPoE account page. Netora verifies the live profile and stores a per-account override in SQL Server. An Internet Plan change resets the override.
 - The account page uses the current deletion state to decide whether to show Disable Account. Regression tests cover past and in-progress deletion requests.
 - Applied `CustomerPppoeProfileOverride` and `NormalizeLegacyRouterSyncStatus` to development SQL Server. Verified that Customers and PPPoE Management loaded five records each and that the affected account query made Disable Account available. The Release build and 229 automated tests passed.
+
+## Module 14 flat themes
+
+Netora uses solid navigation colors, border-defined surfaces, compact corners, and dark-mode status colors across the shared Web UI. Chrome checks at 1440px and 390px covered the Customers mockup with the production styles and theme switch script, and the live sign-in page with each saved browser theme. The Release build and all 229 tests passed.
+
+The Dashboard cards align their labels, values, and supporting text. Chrome checks with sample data verified both themes at widths of 390px, 768px, 1241px, and 1440px.
