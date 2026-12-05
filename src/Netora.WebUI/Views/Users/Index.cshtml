@@ -12,7 +12,7 @@
             <p>Manage application access and staff permissions.</p>
         </div>
     </div>
-    <div class="heading-actions"><a class="btn btn-outline" href="/customers">Customers</a></div>
+    <div class="heading-actions"><a class="btn btn-secondary" href="/customers">Customers</a></div>
 </div>
 @if (TempData[Netora.WebUI.Controllers.CustomersController.ToastKey] is string toast)
 {
@@ -54,7 +54,7 @@
                             <a class="btn btn-primary" href="/users/@u.Id/edit">Edit</a>
                             @if (u.Id != currentUserId)
                             {
-                                <a class="btn btn-danger-outline" href="/users/@u.Id/delete" aria-label="Delete @u.UserName">Delete</a>
+                                <a class="btn btn-danger" href="/users/@u.Id/delete" aria-label="Delete @u.UserName">Delete</a>
                             }
                         </td>
                     </tr>

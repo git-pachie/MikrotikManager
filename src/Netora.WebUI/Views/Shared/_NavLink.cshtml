@@ -1,0 +1,5 @@
+@model Netora.WebUI.Navigation.NavItem
+@{ var isCurrent = Model.Key == (ViewData["Nav"] as string); }
+<a href="@Model.Path" class="main-nav-link" aria-current="@(isCurrent ? "page" : null)">
+    <svg class="icon" aria-hidden="true"><use href="#@Model.Icon" /></svg>@Model.Label
+</a>

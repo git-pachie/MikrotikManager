@@ -17,7 +17,7 @@
     <div class="heading-actions">
         @if (User.IsInRole("Manager"))
         {
-            <a class="btn btn-outline" href="/pppoe/import"><svg class="icon"><use href="#upload" /></svg>Import PPPoE</a>
+            <a class="btn btn-secondary" href="/pppoe/import"><svg class="icon"><use href="#upload" /></svg>Import PPPoE</a>
         }
         <a class="btn btn-success" href="/customers/new"><svg class="icon"><use href="#plus" /></svg>Add Customer</a>
     </div>
@@ -115,7 +115,7 @@
             <tbody>
                 @if (data.Items.Count == 0)
                 {
-                    <tr><td colspan="10" style="text-align:center;padding:28px">No matching customers found.</td></tr>
+                    <tr><td colspan="10" class="table-empty">No matching customers found.</td></tr>
                 }
                 @{ var rowNumber = (data.Page - 1) * data.PageSize; }
                 @foreach (var c in data.Items)
@@ -155,12 +155,12 @@
                                 <a class="action-btn" href="/diagnostics?customerId=@c.Id" title="Diagnostics" aria-label="Diagnostics for @c.PppoeUsername"><svg class="icon"><use href="#pulse" /></svg></a>
                                 @if (c.CanDeletePppoe)
                                 {
-                                    <a class="btn btn-danger-outline" href="/pppoe/@c.Id/delete?from=customers"
+                                    <a class="btn btn-danger" href="/pppoe/@c.Id/delete?from=customers"
                                        aria-label="Delete PPPoE account for @c.Name" title="Delete PPPoE account">Delete PPPoE</a>
                                 }
                                 @if (User.IsInRole("Manager"))
                                 {
-                                    <a class="btn btn-danger-outline" href="/customers/@c.Id/delete"
+                                    <a class="btn btn-danger" href="/customers/@c.Id/delete"
                                        aria-label="Delete customer @c.Name">Delete Customer</a>
                                 }
                             </div>

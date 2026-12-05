@@ -12,7 +12,7 @@
             <p>Review system actions, approvals, and configuration changes.</p>
         </div>
     </div>
-    <div class="heading-actions"><a class="btn btn-outline" href="/customers">Customers</a></div>
+    <div class="heading-actions"><a class="btn btn-secondary" href="/customers">Customers</a></div>
 </div>
 
 <section class="panel module-panel">
@@ -41,7 +41,7 @@
                 <input id="search" type="search" name="search" value="@Model.Search" maxlength="100" placeholder="Customer, action, or detail">
             </div>
             <button type="submit" class="btn btn-primary">Filter</button>
-            @if (Model.Filtered) { <a class="btn btn-outline" href="/audit">Clear</a> }
+            @if (Model.Filtered) { <a class="btn btn-secondary" href="/audit">Clear</a> }
         </form>
     </div>
     @if (Model.ErrorMessage is not null)
@@ -56,7 +56,7 @@
                 <tbody>
                     @if (data.Items.Count == 0)
                     {
-                        <tr><td colspan="5" style="text-align:center;padding:28px">@(Model.Filtered ? "No matching events." : "No events recorded yet.")</td></tr>
+                        <tr><td colspan="5" class="table-empty">@(Model.Filtered ? "No matching events." : "No events recorded yet.")</td></tr>
                     }
                     @foreach (var e in data.Items)
                     {

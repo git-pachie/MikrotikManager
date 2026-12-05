@@ -43,6 +43,13 @@ public sealed class CustomerFormViewModel
     [Display(Name = "PPPoE Username")]
     public string PppoeUsername { get; set; } = string.Empty;
 
+    public int? CopyFromCustomerId { get; set; }
+    public bool IsPppoeCopy => CopyFromCustomerId.HasValue;
+
+    [StringLength(15)]
+    [Display(Name = "Subscriber IP Address")]
+    public string? PppoeRemoteAddress { get; set; }
+
     [Required(ErrorMessage = "Select an internet plan.")]
     [StringLength(100)]
     [Display(Name = "Internet Plan")]
@@ -106,5 +113,5 @@ public sealed class CustomerFormViewModel
 
     public CreateCustomerRequest ToRequest() => new(
         FirstName, LastName, MobileNumber, Email, Address, Notes, PppoeUsername, PlanName, NapBox,
-        OnuSerial, OnuModel, CanSetManagerOnly && IsManagerOnly);
+        OnuSerial, OnuModel, CanSetManagerOnly && IsManagerOnly, CopyFromCustomerId, PppoeRemoteAddress);
 }

@@ -23,11 +23,11 @@
         <div class="heading-actions">
             @if (d.IsEditable)
             {
-                <a class="btn btn-outline" href="/customers/@d.Id/edit"><svg class="icon"><use href="#edit" /></svg>Edit Customer</a>
+                <a class="btn btn-secondary" href="/customers/@d.Id/edit"><svg class="icon"><use href="#edit" /></svg>Edit Customer</a>
             }
             else
             {
-                <button type="button" class="btn btn-outline" disabled title="Terminated customers are view-only for Staff"><svg class="icon"><use href="#edit" /></svg>Edit Customer</button>
+                <button type="button" class="btn btn-secondary" disabled title="Terminated customers are view-only for Staff"><svg class="icon"><use href="#edit" /></svg>Edit Customer</button>
             }
             @if (d.Status == "Active" && d.IsEditable)
             {
@@ -39,11 +39,11 @@
             }
             @if (d.CanDeletePppoe)
             {
-                <a class="btn btn-danger-outline" href="/pppoe/@d.Id/delete?from=customer">Delete PPPoE Account</a>
+                <a class="btn btn-danger" href="/pppoe/@d.Id/delete?from=customer">Delete PPPoE Account</a>
             }
             @if (User.IsInRole("Manager"))
             {
-                <a class="btn btn-danger-outline" href="/customers/@d.Id/delete">Delete Customer</a>
+                <a class="btn btn-danger" href="/customers/@d.Id/delete">Delete Customer</a>
             }
         </div>
     }
@@ -160,9 +160,9 @@
             <div class="heading-actions">
                 @if (!d.PppoeDeleted)
                 {
-                    <a class="btn btn-outline" href="/pppoe/@d.Id"><svg class="icon"><use href="#wifi" /></svg>PPPoE Account</a>
+                    <a class="btn btn-secondary" href="/pppoe/@d.Id"><svg class="icon"><use href="#wifi" /></svg>PPPoE Account</a>
                 }
-                <a class="btn btn-outline" href="/customers/@d.Id" data-refresh-pppoe title="Checks the router again"><svg class="icon"><use href="#refresh" /></svg>Refresh Status</a>
+                <a class="btn btn-secondary" href="/customers/@d.Id" data-refresh-pppoe title="Checks the router again"><svg class="icon"><use href="#refresh" /></svg>Refresh Status</a>
             </div>
         </div>
         @if (rs is null)
@@ -229,7 +229,7 @@
             <p id="traffic-status" role="status">Waiting for traffic data.</p>
         </section>
         <h3 class="detail-subtitle">Recent PPPoE Logs</h3>
-        <a class="btn btn-outline" href="/diagnostics?customerId=@d.Id">Open Diagnostics</a>
+        <a class="btn btn-secondary" href="/diagnostics?customerId=@d.Id">Open Diagnostics</a>
     </div>
 
     <div class="detail-tab-pane" id="pane-onu" data-pane="onu" role="tabpanel" aria-labelledby="tab-onu" hidden>
@@ -237,7 +237,7 @@
             <h3>ONU Information &amp; Replacement History</h3>
             @if (d.IsEditable)
             {
-                <a class="btn btn-outline" href="/onu-history/@d.Id/replace">Record Replacement</a>
+                <a class="btn btn-secondary" href="/onu-history/@d.Id/replace">Record Replacement</a>
             }
         </div>
         <div class="detail-fields detail-diagnostics">
@@ -245,7 +245,7 @@
             <div><span>Brand / Model</span><strong>@(string.IsNullOrWhiteSpace(d.OnuModel) ? "Not recorded" : d.OnuModel)</strong></div>
         </div>
         <h3 class="detail-subtitle">Replacement History</h3>
-        <a class="btn btn-outline" href="/onu-history?customerId=@d.Id">View Replacement History</a>
+        <a class="btn btn-secondary" href="/onu-history?customerId=@d.Id">View Replacement History</a>
     </div>
 
     <div class="detail-tab-pane" id="pane-attachments" data-pane="attachments" role="tabpanel" aria-labelledby="tab-attachments" hidden>
@@ -256,7 +256,7 @@
                 <form class="attach-form" id="attachmentForm" asp-controller="Customers" asp-action="UploadAttachment" asp-route-id="@d.Id" method="post" enctype="multipart/form-data">
                     @* The native picker is hidden; the button opens it and choosing a file uploads straight away (details.js). *@
                     <input id="attachmentFile" class="attach-input" name="file" type="file" required tabindex="-1" aria-hidden="true" accept="@AttachmentFileTypes.AcceptList" data-max-bytes="@d.MaxAttachmentBytes" data-max-label="@AttachmentFileTypes.FormatSize(d.MaxAttachmentBytes)">
-                    <button type="button" class="btn btn-outline" id="attachmentPick" aria-describedby="attachmentRules"><svg class="icon"><use href="#upload" /></svg><span>Upload File</span></button>
+                    <button type="button" class="btn btn-secondary" id="attachmentPick" aria-describedby="attachmentRules"><svg class="icon"><use href="#upload" /></svg><span>Upload File</span></button>
                 </form>
             }
         </div>
@@ -294,7 +294,7 @@
                                         @if (d.IsEditable)
                                         {
                                             <form asp-controller="Customers" asp-action="DeleteAttachment" asp-route-id="@d.Id" asp-route-attachmentId="@f.Id" method="post" data-confirm="Delete @f.FileName? It will no longer be listed.">
-                                                <button type="submit" class="action-btn" title="Delete" aria-label="Delete @f.FileName"><svg class="icon"><use href="#x" /></svg></button>
+                                                <button type="submit" class="action-btn danger" title="Delete" aria-label="Delete @f.FileName"><svg class="icon"><use href="#x" /></svg></button>
                                             </form>
                                         }
                                     </div>
@@ -353,7 +353,7 @@
             </div>
         </div>
         <p class="module-note" role="status" data-usage-status></p>
-        <button type="button" class="btn btn-outline" data-usage-retry hidden>Retry</button>
+        <button type="button" class="btn btn-secondary" data-usage-retry hidden>Retry</button>
         <div data-usage-results hidden>
             <dl class="customer-usage-totals">
                 <div><dt class="usage-download">Download</dt><dd data-usage-download></dd></div>
@@ -386,7 +386,7 @@
                 <span class="viewer-count" id="imageViewerCount" aria-live="polite"></span>
             </div>
             <div class="viewer-tools">
-                <a class="btn btn-outline" id="imageViewerDownload" href="#"><svg class="icon"><use href="#file" /></svg>Download</a>
+                <a class="btn btn-secondary" id="imageViewerDownload" href="#"><svg class="icon"><use href="#file" /></svg>Download</a>
                 <button type="button" class="action-btn" id="imageViewerClose" aria-label="Close"><svg class="icon"><use href="#x" /></svg></button>
             </div>
         </div>

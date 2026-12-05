@@ -17,8 +17,8 @@
         </div>
     </div>
     <div class="heading-actions">
-        @if (Model.IsEdit) { <a class="btn btn-outline" href="/plans/new?copyFrom=@Model.Id">Copy Plan</a> }
-        <a class="btn btn-outline" href="/plans">Back to plans</a>
+        @if (Model.IsEdit) { <a class="btn btn-secondary" href="/plans/new?copyFrom=@Model.Id">Copy Plan</a> }
+        <a class="btn btn-secondary" href="/plans">Back to plans</a>
     </div>
 </div>
 @if (formError is not null)
@@ -44,7 +44,7 @@
         </div>
         <div class="module-actions">
             <button class="btn btn-primary" type="submit">@(Model.IsEdit ? "Save Plan" : "Add Plan")</button>
-            <a class="btn btn-outline" href="/plans">Cancel</a>
+            <a class="btn btn-secondary" href="/plans">Cancel</a>
         </div>
         <p class="module-note">Each plan needs its own MikroTik profile name; a name another plan already uses is refused. Saving does not change the router. To create this profile on the router, or set its rate-limit to these speeds, use <strong>Send to Router</strong> on the plans page after saving.</p>
         @if (Model.IsEdit && Model.Subscribers > 0)

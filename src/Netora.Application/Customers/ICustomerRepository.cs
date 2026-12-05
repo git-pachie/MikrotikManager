@@ -8,6 +8,7 @@ public enum CustomerSaveResult
 
     /// <summary>The PPPoE user name was taken concurrently (unique index).</summary>
     DuplicatePppoeUsername,
+    DuplicatePppoeAddress,
 
     /// <summary>The customer was changed by someone else since it was read.</summary>
     Conflict,

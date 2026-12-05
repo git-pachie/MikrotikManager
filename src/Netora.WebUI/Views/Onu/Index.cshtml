@@ -6,7 +6,7 @@
 }
 <div class="heading">
     <div class="heading-title"><svg class="icon"><use href="#calendar" /></svg><div><h1>ONU History</h1><p>Track subscriber ONU devices and replacements.</p></div></div>
-    <div class="heading-actions"><a class="btn btn-outline" href="/customers">Customers</a></div>
+    <div class="heading-actions"><a class="btn btn-secondary" href="/customers">Customers</a></div>
 </div>
 @if (TempData[Netora.WebUI.Controllers.CustomersController.ToastKey] is string toast)
 {
@@ -25,7 +25,7 @@
     <button class="btn btn-primary" type="submit">Search</button>
     @if (Model.CustomerId.HasValue)
     {
-        <a class="btn btn-outline" href="/onu-history">All Customers</a>
+        <a class="btn btn-secondary" href="/onu-history">All Customers</a>
     }
 </form>
 @if (history is null) { return; }
@@ -44,7 +44,7 @@
                 {
                     <tr><td><a href="/customers/@device.CustomerId">@device.CustomerName</a></td><td>@(device.Serial ?? "—")</td>
                         <td>@(device.Model ?? "—")</td><td>@device.Nap</td><td>@(device.Serial is null && device.Model is null ? "Unassigned" : device.Status == "Terminated" ? "Terminated" : "Assigned")</td>
-                        <td><a asp-action="Index" asp-route-customerId="@device.CustomerId" class="btn btn-outline">History</a></td></tr>
+                        <td><a asp-action="Index" asp-route-customerId="@device.CustomerId" class="btn btn-secondary">History</a></td></tr>
                 }
             </tbody>
         </table></div>
@@ -86,12 +86,12 @@
         <nav class="module-actions" aria-label="ONU history pages">
             @if (history.Page > 1)
             {
-                <a class="btn btn-outline" asp-action="Index" asp-route-page="@(history.Page - 1)" asp-route-search="@Model.Search" asp-route-customerId="@Model.CustomerId">Previous</a>
+                <a class="btn btn-secondary" asp-action="Index" asp-route-page="@(history.Page - 1)" asp-route-search="@Model.Search" asp-route-customerId="@Model.CustomerId">Previous</a>
             }
             <span>Page @history.Page</span>
             @if (history.HasMoreDevices || history.HasMoreReplacements)
             {
-                <a class="btn btn-outline" asp-action="Index" asp-route-page="@(history.Page + 1)" asp-route-search="@Model.Search" asp-route-customerId="@Model.CustomerId">Next</a>
+                <a class="btn btn-secondary" asp-action="Index" asp-route-page="@(history.Page + 1)" asp-route-search="@Model.Search" asp-route-customerId="@Model.CustomerId">Next</a>
             }
         </nav>
     }

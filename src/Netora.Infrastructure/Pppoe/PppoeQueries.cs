@@ -18,12 +18,15 @@ internal sealed class PppoeQueries(NetoraDbContext db, IRouterClient? router = n
 
         var pending = db.ApprovalRequests.AsNoTracking().Where(r => r.Status == ApprovalStatus.Pending);
 
-        var stats = new PppoeStatsDto(
-            await visible.CountAsync(cancellationToken),
-            await visible.CountAsync(c => c.Status == CustomerStatus.Active, cancellationToken),
-            await visible.CountAsync(c => c.Status == CustomerStatus.Disabled, cancellationToken),
-            await visible.CountAsync(c => c.Status == CustomerStatus.PendingApproval, cancellationToken),
-            await visible.CountAsync(c => pending.Any(r => r.CustomerId == c.Id), cancellationToken));
+        var counts = await visible.GroupBy(c => c.Status)
+            .Select(g => new { Status = g.Key, Total = g.Count() })
+            .ToDictionaryAsync(g => g.Status, g => g.Total, cancellationToken);
+        var visibleTotal = counts.Values.Sum();
+        var pendingCount = visibleTotal == 0 ? 0
+            : await visible.CountAsync(c => pending.Any(r => r.CustomerId == c.Id), cancellationToken);
+        var stats = new PppoeStatsDto(visibleTotal, counts.GetValueOrDefault(CustomerStatus.Active),
+            counts.GetValueOrDefault(CustomerStatus.Disabled), counts.GetValueOrDefault(CustomerStatus.PendingApproval),
+            pendingCount);
 
         var filtered = visible;
         var search = query.Search?.Trim();
@@ -64,7 +67,10 @@ internal sealed class PppoeQueries(NetoraDbContext db, IRouterClient? router = n
                     : filtered.Where(c => names.Contains(c.PppoeUsername) == online);
             }
         }
-        var total = await filtered.CountAsync(cancellationToken);
+        var total = ReferenceEquals(visible, filtered) ? visibleTotal : await filtered.CountAsync(cancellationToken);
+        if (total == 0)
+            return new PppoeListDto([], 0, 1, pageSize, stats, router?.Mode);
+
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
         var page = Math.Clamp(query.Page, 1, totalPages);
 
@@ -82,11 +88,18 @@ internal sealed class PppoeQueries(NetoraDbContext db, IRouterClient? router = n
             })
             .ToListAsync(cancellationToken);
 
-        if (session is null && rows.Count > 0)
-            active = await ReadActiveNamesAsync(cancellationToken);
-        var secrets = rows.Count > 0 && router is not null
-            ? await PppoeRouterSnapshot.ReadAsync(router, cancellationToken)
-            : null;
+        PppoeRouterSnapshot? secrets = null;
+        if (rows.Count > 0 && router is not null)
+        {
+            var secretsTask = PppoeRouterSnapshot.ReadAsync(router, cancellationToken);
+            if (session is null)
+            {
+                var activeTask = ReadActiveNamesAsync(cancellationToken);
+                await Task.WhenAll(secretsTask, activeTask);
+                active = await activeTask;
+            }
+            secrets = await secretsTask;
+        }
         var items = rows.Select(r =>
         {
             var routerStatus = secrets?.Status(r.Id, r.RouterSecretId, r.PppoeUsername, r.Status, r.RouterProfile,
@@ -123,13 +136,21 @@ internal sealed class PppoeQueries(NetoraDbContext db, IRouterClient? router = n
         var deletionRequestId = deletionInProgress ? requests.FirstOrDefault(r => r.Operation == ApprovalOperation.DeletePppoe
             && r.Status == ApprovalStatus.Approved && r.ProvisioningStatus is ProvisioningStatus.NotSent or ProvisioningStatus.Failed)?.Id : null;
         var canChange = !deletionInProgress && c.CanBeChangedBy(viewerIsManager);
-        var session = router is null ? null : await PppoeRouterSnapshot.TryReadAsync(async ct =>
+        PppoeSessionDto? session = null;
+        PppoeRouterSnapshot? secrets = null;
+        if (router is not null)
         {
-            var active = await router.FindActiveSessionAsync(c.PppoeUsername, ct);
-            return new PppoeSessionDto(active is not null, router.Mode,
-                viewerIsManager && active?.Reference is { } reference ? $"{router.Mode}:{reference}" : null);
-        }, cancellationToken) ?? new PppoeSessionDto(null, router.Mode);
-        var secrets = router is null ? null : await PppoeRouterSnapshot.ReadAsync(router, cancellationToken);
+            var sessionTask = PppoeRouterSnapshot.TryReadAsync(async ct =>
+            {
+                var active = await router.FindActiveSessionAsync(c.PppoeUsername, ct);
+                return new PppoeSessionDto(active is not null, router.Mode,
+                    viewerIsManager && active?.Reference is { } reference ? $"{router.Mode}:{reference}" : null);
+            }, cancellationToken);
+            var secretsTask = PppoeRouterSnapshot.ReadAsync(router, cancellationToken);
+            await Task.WhenAll(sessionTask, secretsTask);
+            session = await sessionTask ?? new PppoeSessionDto(null, router.Mode);
+            secrets = await secretsTask;
+        }
         var (secret, duplicate) = secrets?.Find(c.Id, c.RouterSecretId, c.PppoeUsername) ?? (null, false);
         var routerStatus = secrets is null ? "Unavailable" : duplicate ? "Mismatch"
             : PppoeRouterSnapshot.LiveStatus(c.PppoeUsername, c.Status, c.EffectivePppoeProfile,

@@ -46,13 +46,15 @@ public interface IRouterConnectionProvider
     Task<RouterConnection?> GetAsync(CancellationToken cancellationToken);
 }
 
-internal sealed class RouterConnectionProvider(NetoraDbContext db, IDataProtectionProvider protection) : IRouterConnectionProvider
+internal sealed class RouterConnectionProvider(IDbContextFactory<NetoraDbContext> contexts, IDataProtectionProvider protection) : IRouterConnectionProvider
 {
     public const string PasswordPurpose = "Netora.Router.Password.v1";
     internal const string UnreadablePasswordMessage = "The saved MikroTik password cannot be read on this server. Re-enter the API password in Settings and save it.";
 
     public async Task<RouterConnection?> GetAsync(CancellationToken cancellationToken)
     {
+        // Router reads can overlap each other and the page's queries on the request DbContext.
+        await using var db = await contexts.CreateDbContextAsync(cancellationToken);
         var s = await db.AppSettings.AsNoTracking().Where(x => x.Key.StartsWith("Router."))
             .ToDictionaryAsync(x => x.Key, x => x.Value, cancellationToken);
         string? V(string key) => s.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v) ? v : null;

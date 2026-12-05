@@ -59,6 +59,15 @@ internal sealed class CustomerCommands(
         if (!validation.IsValid)
             return new CreateCustomerResult(CreateCustomerOutcome.ValidationFailed, Errors: ToErrors(validation));
 
+        Customer? source = null;
+        if (request.CopyFromCustomerId is { } sourceId)
+        {
+            if (!actor.IsManager) return new(CreateCustomerOutcome.ManagerOnlyNotAllowed);
+            source = await repository.FindForUpdateAsync(sourceId, includeManagerOnly: true, cancellationToken);
+            if (source is null || source.PppoeDeletedAtUtc is not null)
+                return new(CreateCustomerOutcome.CopyNotFound);
+        }
+
         // Only Managers may restrict visibility; Staff would otherwise hide a record from themselves and peers.
         if (request.IsManagerOnly && !actor.IsManager)
             return new CreateCustomerResult(CreateCustomerOutcome.ManagerOnlyNotAllowed);
@@ -74,6 +83,15 @@ internal sealed class CustomerCommands(
         if (await repository.PppoeUsernameExistsAsync(username, null, cancellationToken))
             return DuplicateOnCreate();
 
+        var remoteAddress = source is null ? null : Clean(request.PppoeRemoteAddress);
+        if (source is not null)
+        {
+            if (string.Equals(username, source.PppoeUsername, StringComparison.OrdinalIgnoreCase))
+                return DuplicateOnCreate();
+            var conflict = await CheckCopyRouterAsync(username, remoteAddress, cancellationToken);
+            if (conflict is not null) return conflict;
+        }
+
         var now = DateTimeOffset.UtcNow;
         var customer = new Customer
         {
@@ -84,9 +102,11 @@ internal sealed class CustomerCommands(
             Address = request.Address.Trim(),
             Notes = Clean(request.Notes),
             PppoeUsername = username,
+            PppoeRemoteAddress = remoteAddress,
+            PppoeLocalAddress = source?.PppoeLocalAddress,
             OnuSerial = Clean(request.OnuSerial),
             OnuModel = Clean(request.OnuModel),
-            // Agreed rule: every new customer waits for a Manager's approval. No router call happens here.
+            // Every new customer waits for a Manager's approval before provisioning.
             Status = CustomerStatus.PendingApproval,
             IsManagerOnly = request.IsManagerOnly,
             IsSampleData = false,
@@ -94,6 +114,8 @@ internal sealed class CustomerCommands(
             CreatedByUserId = actor.UserId,
         };
         customer.SetPlan(plan!);
+        if (source is not null && source.PlanId == customer.PlanId)
+            customer.PppoeProfileOverride = source.PppoeProfileOverride;
         customer.SetNap(nap!);
 
         var activity = NewActivity(actor, "CustomerCreated", "Submitted for approval", now);
@@ -101,8 +123,14 @@ internal sealed class CustomerCommands(
         // The PPPoE account is created only after a Manager approves this request (08.01). It always waits,
         // also when a Manager adds the customer.
         var creationRequest = PppoeStates.NewRequest(customer, ApprovalOperation.CreatePppoe, null, null, actor, now);
-        if (await repository.AddAsync(customer, activity, creationRequest, cancellationToken) != CustomerSaveResult.Saved)
-            return DuplicateOnCreate();
+        var save = await repository.AddAsync(customer, activity, creationRequest, cancellationToken);
+        if (save != CustomerSaveResult.Saved)
+            return save switch
+            {
+                CustomerSaveResult.DuplicatePppoeUsername => DuplicateOnCreate(),
+                CustomerSaveResult.DuplicatePppoeAddress => DuplicateAddressOnCreate(),
+                _ => new(CreateCustomerOutcome.Conflict),
+            };
 
         // Log IDs only, never names, phone numbers or addresses (18-logging.md).
         logger.LogInformation("CustomerCreated CustomerId={CustomerId} RequestId={RequestId} ActorUserId={ActorUserId} Status={Status}",
@@ -116,6 +144,36 @@ internal sealed class CustomerCommands(
             logger.LogWarning(ex, "ApprovalNotificationFailed RequestId={RequestId}", creationRequest.Id);
         }
         return new CreateCustomerResult(CreateCustomerOutcome.Created, customer.Id);
+    }
+
+    private async Task<CreateCustomerResult?> CheckCopyRouterAsync(string username, string? remoteAddress, CancellationToken cancellationToken)
+    {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(TimeSpan.FromSeconds(8));
+        try
+        {
+            var secrets = await router.ListSecretsAsync(budget.Token, includePasswords: false);
+            if (secrets.Any(s => string.Equals(s.Name, username, StringComparison.OrdinalIgnoreCase)))
+                return DuplicateOnCreate();
+            if (remoteAddress is not null && secrets.Any(s => RouterRules.UsesAddress(s, remoteAddress)))
+                return DuplicateAddressOnCreate();
+
+            var sessions = await router.ListActivePppoeSessionsAsync(budget.Token);
+            if (sessions.Any(s => string.Equals(s.Name, username, StringComparison.OrdinalIgnoreCase)))
+                return DuplicateOnCreate();
+            return remoteAddress is not null && sessions.Any(s => s.Address?.Trim() == remoteAddress)
+                ? DuplicateAddressOnCreate()
+                : null;
+        }
+        catch (RouterException ex)
+        {
+            logger.LogWarning("PppoeCopyRouterCheckFailed Kind={Kind}", ex.Kind);
+            return new(CreateCustomerOutcome.RouterUnavailable);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new(CreateCustomerOutcome.RouterUnavailable);
+        }
     }
 
     public async Task<UpdateCustomerResult> UpdateAsync(int id, UpdateCustomerRequest request, CustomerActor actor,
@@ -279,6 +337,12 @@ internal sealed class CustomerCommands(
 
     private static CreateCustomerResult DuplicateOnCreate() => new(CreateCustomerOutcome.DuplicatePppoeUsername,
         Errors: DuplicateErrors());
+
+    private static CreateCustomerResult DuplicateAddressOnCreate() => new(CreateCustomerOutcome.DuplicatePppoeAddress,
+        Errors: new Dictionary<string, string[]>
+        {
+            [nameof(CreateCustomerRequest.PppoeRemoteAddress)] = ["This IP address is already in use. Enter a different subscriber IP address."],
+        });
 
     private static UpdateCustomerResult DuplicateOnUpdate() => new(UpdateCustomerOutcome.DuplicatePppoeUsername,
         DuplicateErrors());

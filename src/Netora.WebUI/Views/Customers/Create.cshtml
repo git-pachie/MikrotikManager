@@ -1,18 +1,21 @@
 @model CustomerFormViewModel
 @{
-    ViewData["Title"] = "Add Customer";
-    ViewData["Nav"] = "customers";
+    var title = Model.IsPppoeCopy ? "Copy PPPoE Account" : "Add Customer";
+    ViewData["Title"] = title;
+    ViewData["Nav"] = Model.IsPppoeCopy ? "pppoe" : "customers";
     var formError = ViewData.ModelState[string.Empty]?.Errors.FirstOrDefault()?.ErrorMessage;
 }
 <div class="heading">
     <div class="heading-title">
         <svg class="icon"><use href="#users" /></svg>
         <div>
-            <h1>Add Customer</h1>
-            <p>Register a subscriber, then set the PPPoE password for Manager approval.</p>
+            <h1>@title</h1>
+            <p>@(Model.IsPppoeCopy
+                ? "Enter the new subscriber’s details and a unique PPPoE username. Leave the subscriber IP blank to use the profile’s assignment."
+                : "Register a subscriber, then set the PPPoE password for Manager approval.")</p>
         </div>
     </div>
-    <div class="heading-actions"><a class="btn btn-outline" href="/customers">Customers</a></div>
+    <div class="heading-actions"><a class="btn btn-secondary" href="@(Model.IsPppoeCopy ? "/pppoe" : "/customers")">@(Model.IsPppoeCopy ? "PPPoE Management" : "Customers")</a></div>
 </div>
 @if (formError is not null)
 {
@@ -23,5 +26,9 @@
     <div class="form-alert" role="alert">@Model.OptionsError</div>
 }
 <form asp-controller="Customers" asp-action="Create" method="post" id="customerForm" novalidate>
+    @if (Model.IsPppoeCopy)
+    {
+        <input asp-for="CopyFromCustomerId" type="hidden">
+    }
     <partial name="_CustomerFields" model="Model" />
 </form>

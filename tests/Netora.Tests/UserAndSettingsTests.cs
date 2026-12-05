@@ -38,8 +38,8 @@ public sealed class IdentityTestHost : IDisposable
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
-        services.AddDbContext<NetoraDbContext>(o => o.UseInMemoryDatabase(name)
-            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
+        services.AddDbContextFactory<NetoraDbContext>(o => o.UseInMemoryDatabase(name)
+            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning)), ServiceLifetime.Scoped);
         services.AddIdentityCore<ApplicationUser>(o =>
             {
                 o.Password.RequiredLength = 10;
@@ -431,7 +431,7 @@ public class UserAndSettingsTests
             key.Value = new EphemeralDataProtectionProvider()
                 .CreateProtector(Netora.Infrastructure.Router.RouterConnectionProvider.PasswordPurpose).Protect("old-password");
             await db.SaveChangesAsync();
-            var connection = new Netora.Infrastructure.Router.RouterConnectionProvider(db,
+            var connection = new RouterConnectionProvider(scope.ServiceProvider.GetRequiredService<IDbContextFactory<NetoraDbContext>>(),
                 scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>());
             var error = await Assert.ThrowsAsync<Netora.Application.Router.RouterException>(() => connection.GetAsync(default));
             Assert.Equal(Netora.Application.Router.RouterErrorKind.NotConfigured, error.Kind);

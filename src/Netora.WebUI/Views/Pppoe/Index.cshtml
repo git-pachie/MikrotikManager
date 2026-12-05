@@ -13,7 +13,7 @@
             <p>Manage account requests, router state, and customer connections.</p>
         </div>
     </div>
-    <div class="heading-actions"><a class="btn btn-outline" href="/customers">Customers</a></div>
+    <div class="heading-actions"><a class="btn btn-secondary" href="/customers">Customers</a></div>
 </div>
 @if (TempData[Netora.WebUI.Controllers.CustomersController.ToastKey] is string toast)
 {
@@ -32,10 +32,10 @@
     <div class="module-head">
         <h2>PPPoE Accounts</h2>
         <div class="heading-actions">
-            <a class="btn btn-outline" href="@($"{Context.Request.Path}{Context.Request.QueryString}")">Refresh Router Status</a>
+            <a class="btn btn-secondary" href="@($"{Context.Request.Path}{Context.Request.QueryString}")">Refresh Router Status</a>
             @if (User.IsInRole("Manager"))
             {
-                <a class="btn btn-outline" href="/pppoe/import">Import Accounts</a>
+                <a class="btn btn-secondary" href="/pppoe/import">Import Accounts</a>
             }
         </div>
     </div>
@@ -101,7 +101,7 @@
             <tbody>
                 @if (data.Items.Count == 0)
                 {
-                    <tr><td colspan="7" class="pppoe-list-empty" role="status">@(data.SessionFilterUnavailable
+                    <tr><td colspan="7" class="table-empty" role="status">@(data.SessionFilterUnavailable
                         ? "Session data is unavailable. Refresh Router Status to try again."
                         : "No matching PPPoE accounts found.")</td></tr>
                 }
@@ -134,17 +134,21 @@
                         <td><partial name="_PppoeRouterStatus" model="(a.CustomerId, a.PppoeUsername, a.RouterStatus)" /></td>
                         <td>
                             <a class="btn btn-primary" href="/pppoe/@a.CustomerId">View</a>
+                            @if (User.IsInRole("Manager"))
+                            {
+                                <a class="btn btn-secondary" href="/pppoe/@a.CustomerId/copy" aria-label="Copy @a.PppoeUsername">Copy</a>
+                            }
                             @if (a.RecreateConcurrencyStamp is { } stamp)
                             {
                                 <form method="post" asp-controller="Pppoe" asp-action="Recreate" asp-route-id="@a.CustomerId" class="d-inline"
                                       data-confirm="Re-create @a.PppoeUsername on the router using the saved account settings?">
                                     <input type="hidden" name="concurrencyStamp" value="@stamp">
-                                    <button type="submit" class="btn btn-outline">Re-create</button>
+                                    <button type="submit" class="btn btn-secondary">Re-create</button>
                                 </form>
                             }
                             @if (a.CanDelete)
                             {
-                                <a class="btn btn-danger-outline" href="/pppoe/@a.CustomerId/delete" aria-label="Delete @a.PppoeUsername">Delete</a>
+                                <a class="btn btn-danger" href="/pppoe/@a.CustomerId/delete" aria-label="Delete @a.PppoeUsername">Delete</a>
                             }
                         </td>
                     </tr>

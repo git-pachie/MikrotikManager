@@ -14,7 +14,7 @@
             <p>@(Model.IsEdit ? $"{Model.UserName} • Last sign-in {UserLabels.When(Model.LastSignInAtUtc)}" : "Create an account with a temporary password.")</p>
         </div>
     </div>
-    <div class="heading-actions"><a class="btn btn-outline" href="/users">Back to users</a></div>
+    <div class="heading-actions"><a class="btn btn-secondary" href="/users">Back to users</a></div>
 </div>
 @if (TempData[Netora.WebUI.Controllers.CustomersController.ToastKey] is string toast)
 {
@@ -83,7 +83,7 @@
         }
         <div class="module-actions">
             <button class="btn btn-primary" type="submit">@(Model.IsEdit ? "Save User" : "Create User")</button>
-            <a class="btn btn-outline" href="/users">Cancel</a>
+            <a class="btn btn-secondary" href="/users">Cancel</a>
         </div>
         @if (!Model.IsEdit)
         {
@@ -106,7 +106,7 @@
                   data-confirm="Set a temporary password for @Model.UserName? Their open sessions end at once.">
                 @Html.AntiForgeryToken()
                 <label class="state-note">Temporary password<input name="temporaryPassword" type="password" maxlength="128" autocomplete="new-password" required placeholder="10+ characters, upper, lower, digit, symbol"></label>
-                <button type="submit" class="btn btn-outline">Reset Password</button>
+                <button type="submit" class="btn btn-secondary">Reset Password</button>
             </form>
             <p class="module-note">The account is also unlocked, and the user must choose a new password at the next sign-in. Created @UserLabels.When(Model.CreatedAtUtc).</p>
             <p class="module-note">Netora emails the user after a reset and includes a sign-in link when one is available. Give the user their temporary password directly.</p>

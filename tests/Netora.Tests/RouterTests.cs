@@ -36,6 +36,8 @@ public sealed class FakeRouter : IRouterClient
     public bool LoseDeleteResponse { get; set; }
     public bool Down { get; set; }
     public HashSet<string> Online { get; } = [];
+    public Func<CancellationToken, Task>? BeforeListSecrets { get; set; }
+    public Func<CancellationToken, Task>? BeforeSessionRead { get; set; }
     private int next = 1;
 
     public string Mode { get; set; } = "Mock";
@@ -44,11 +46,12 @@ public sealed class FakeRouter : IRouterClient
         ? throw new RouterException(RouterErrorKind.Unreachable, "down")
         : Task.FromResult(new RouterIdentity("Test", "7.16", null));
 
-    public Task<IReadOnlyList<RouterSecret>> ListSecretsAsync(CancellationToken ct, bool includePasswords = true)
+    public async Task<IReadOnlyList<RouterSecret>> ListSecretsAsync(CancellationToken ct, bool includePasswords = true)
     {
         Check();
-        return Task.FromResult<IReadOnlyList<RouterSecret>>(Secrets
-            .Select(secret => includePasswords ? secret : secret with { Password = null }).ToList());
+        if (BeforeListSecrets is { } beforeRead)
+            await beforeRead(ct);
+        return Secrets.Select(secret => includePasswords ? secret : secret with { Password = null }).ToList();
     }
 
     public Task<RouterSecret?> FindSecretAsync(string? id, string name, CancellationToken ct)
@@ -87,19 +90,23 @@ public sealed class FakeRouter : IRouterClient
         return Task.CompletedTask;
     }
 
-    public Task<RouterActiveSession?> FindActiveSessionAsync(string name, CancellationToken ct)
+    public async Task<RouterActiveSession?> FindActiveSessionAsync(string name, CancellationToken ct)
     {
         Check();
-        return Task.FromResult(Online.Contains(name) ? ActiveSession(name) : null);
+        if (BeforeSessionRead is { } beforeRead)
+            await beforeRead(ct);
+        return Online.Contains(name) ? ActiveSession(name) : null;
     }
 
     public int ActiveSessionReads { get; private set; }
     public int Disconnects { get; private set; }
-    public Task<IReadOnlyList<RouterActiveSession>> ListActivePppoeSessionsAsync(CancellationToken ct)
+    public async Task<IReadOnlyList<RouterActiveSession>> ListActivePppoeSessionsAsync(CancellationToken ct)
     {
         Check();
+        if (BeforeSessionRead is { } beforeRead)
+            await beforeRead(ct);
         ActiveSessionReads++;
-        return Task.FromResult<IReadOnlyList<RouterActiveSession>>(Online.Select(ActiveSession).ToList());
+        return Online.Select(ActiveSession).ToList();
     }
 
     public Task DisconnectPppoeSessionAsync(string id, CancellationToken ct)
@@ -260,6 +267,31 @@ public class RouterTests
         Assert.Equal(foreign, router.Secrets.Single());
         var (_, c) = await LoadAsync(t, id);
         Assert.Equal(RouterSyncStatus.Failed, c.RouterSyncStatus);
+    }
+
+    [Fact]
+    public async Task Approved_creation_rechecks_the_subscriber_ip_and_can_retry_after_it_is_free()
+    {
+        using var fixture = new TestDb();
+        var ids = fixture.Seed();
+        var router = new FakeRouter();
+        router.Online.Add("another_subscriber");
+        var id = await ApprovedAsync(fixture, ids.Pending, ApprovalOperation.CreatePppoe, customer =>
+        {
+            SetPassword(customer);
+            customer.Status = CustomerStatus.Active;
+            customer.PppoeRemoteAddress = "10.0.0.9";
+        });
+
+        var failed = await ProvisionAsync(fixture, router, id);
+
+        Assert.Equal("Failed", failed.Status);
+        Assert.Contains("active MikroTik session", failed.Error);
+        Assert.Empty(router.Secrets);
+
+        router.Online.Clear();
+        Assert.Equal("Succeeded", (await ProvisionAsync(fixture, router, id)).Status);
+        Assert.Equal("10.0.0.9", Assert.Single(router.Secrets).RemoteAddress);
     }
 
     [Fact]

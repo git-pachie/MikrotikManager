@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Netora.Application.Customers;
@@ -33,10 +34,18 @@ internal sealed class CustomerRepository(NetoraDbContext db) : ICustomerReposito
         Domain.Approvals.ApprovalRequest creationRequest, CancellationToken cancellationToken)
     {
         // The activity and the request need the new customer's ID, so all rows are written in one transaction.
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        db.Customers.Add(customer);
+        var remote = customer.PppoeRemoteAddress;
+        await using var transaction = remote is null || !db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(cancellationToken)
+            : await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         try
         {
+            // The check and insert share a transaction so concurrent copies cannot reserve the same address.
+            if (remote is not null && await db.Customers.AnyAsync(c => c.PppoeDeletedAtUtc == null
+                && (c.PppoeRemoteAddress == remote || c.PppoeLocalAddress == remote), cancellationToken))
+                return CustomerSaveResult.DuplicatePppoeAddress;
+
+            db.Customers.Add(customer);
             await db.SaveChangesAsync(cancellationToken);
             activity.CustomerId = customer.Id;
             creationRequest.CustomerId = customer.Id;
@@ -50,6 +59,11 @@ internal sealed class CustomerRepository(NetoraDbContext db) : ICustomerReposito
         {
             db.ChangeTracker.Clear();
             return CustomerSaveResult.DuplicatePppoeUsername;
+        }
+        catch (Exception ex) when (remote is not null && IsDeadlock(ex))
+        {
+            db.ChangeTracker.Clear();
+            return CustomerSaveResult.Conflict;
         }
     }
 
@@ -92,4 +106,7 @@ internal sealed class CustomerRepository(NetoraDbContext db) : ICustomerReposito
 
     private static bool IsUniqueViolation(DbUpdateException ex)
         => ex.InnerException is SqlException sql && UniqueViolationErrors.Contains(sql.Number);
+
+    private static bool IsDeadlock(Exception ex)
+        => ex is SqlException { Number: 1205 } or DbUpdateException { InnerException: SqlException { Number: 1205 } };
 }

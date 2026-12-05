@@ -16,3 +16,5 @@
 **Conflict policy:** written security/business requirements override any fake data or simulated UI behavior. A visual change needed for a real feature must be minimal and documented; do not silently redesign.
 
 **Visual QA:** compare screenshots against each source HTML at representative desktop/mobile sizes, light/dark; review font weights, spacing, icons, navigation and action states. No claim of pixel-perfect equality without comparison.
+
+**Current application typography:** Netora uses DM Sans for headings, body text, forms, navigation, and charts. The application serves the variable font locally under the SIL Open Font License.

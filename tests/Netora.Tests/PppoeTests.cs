@@ -401,6 +401,41 @@ public class PppoeTests
         Assert.Equal("router-Pass1", protector.Unprotect(stored));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Router_secret_and_session_reads_overlap(bool detail)
+    {
+        using var fixture = new TestDb();
+        var ids = fixture.Seed();
+        await using var db = fixture.NewContext();
+        var customer = await db.Customers.Include(c => c.Plan).SingleAsync(c => c.Id == ids.Normal);
+        var secretStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sessionStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var router = new FakeRouter
+        {
+            BeforeListSecrets = async ct =>
+            {
+                secretStarted.TrySetResult();
+                await sessionStarted.Task.WaitAsync(ct);
+            },
+            BeforeSessionRead = async ct =>
+            {
+                sessionStarted.TrySetResult();
+                await secretStarted.Task.WaitAsync(ct);
+            },
+        };
+        router.Secrets.Add(new("*1", customer.PppoeUsername, null, customer.EffectivePppoeProfile,
+            false, null, customer.PppoeRemoteAddress, customer.PppoeLocalAddress, "pppoe"));
+        var queries = new PppoeQueries(db, router);
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        if (detail)
+            Assert.Equal("Synced", (await queries.GetAsync(ids.Normal, true, budget.Token))?.RouterStatus);
+        else
+            Assert.Equal("Synced", Assert.Single((await queries.ListAsync(
+                new PppoeListQuery(Search: customer.PppoeUsername), true, budget.Token)).Items).RouterStatus);
+    }
+
     private static async Task DisableAsManager(TestDb t, int id)
     {
         await using var db = t.NewContext();

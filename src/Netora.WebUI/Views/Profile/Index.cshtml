@@ -11,7 +11,7 @@
             <p>@Model.UserName <span class="detail-dot">•</span> @Model.Role</p>
         </div>
     </div>
-    <div class="heading-actions"><a class="btn btn-outline" href="/customers">Customers</a></div>
+    <div class="heading-actions"><a class="btn btn-secondary" href="/customers">Customers</a></div>
 </div>
 @if (TempData[Netora.WebUI.Controllers.CustomersController.ToastKey] is string toast)
 {
@@ -45,5 +45,5 @@
 <section class="panel module-panel">
     <div class="module-head"><h2>Theme &amp; Password</h2></div>
     <p>Theme: <strong>@(Model.Theme switch { "dark" => "Dark", "light" => "Light", _ => "Not saved yet" })</strong>. Use the sun and moon switch in the top bar; your choice is saved to your account.</p>
-    <div class="module-actions"><a class="btn btn-outline" href="/profile/password">Change Password</a></div>
+    <div class="module-actions"><a class="btn btn-secondary" href="/profile/password">Change Password</a></div>
 </section>

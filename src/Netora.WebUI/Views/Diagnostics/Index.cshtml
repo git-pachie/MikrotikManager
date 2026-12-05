@@ -8,7 +8,7 @@
     <div class="heading-title"><svg class="icon"><use href="#pulse" /></svg>
         <div><h1>Diagnostics</h1><p>Run customer-specific PPPoE diagnostics and on-demand configuration checks.</p></div>
     </div>
-    <div class="heading-actions"><a class="btn btn-outline" href="/customers">Customers</a></div>
+    <div class="heading-actions"><a class="btn btn-secondary" href="/customers">Customers</a></div>
 </div>
 @if (Model.Error is not null)
 {
@@ -18,7 +18,7 @@
     <div class="module-head"><h2>Customer Diagnostics</h2></div>
     <form action="/diagnostics" method="get" class="module-fields">
         <label>Search Customers <input name="search" value="@Model.Search" maxlength="100"></label>
-        <div class="module-actions"><button class="btn btn-outline" type="submit">Find Customers</button></div>
+        <div class="module-actions"><button class="btn btn-secondary" type="submit">Find Customers</button></div>
     </form>
     <form action="/diagnostics#diagnostic-results" method="get">
         <input type="hidden" name="search" value="@Model.Search">
@@ -51,11 +51,11 @@
         <nav class="module-actions" aria-label="Customer pages">
             @if (list.Page > 1)
             {
-                <a class="btn btn-outline" asp-action="Index" asp-route-page="@(list.Page - 1)" asp-route-search="@Model.Search">Previous Customers</a>
+                <a class="btn btn-secondary" asp-action="Index" asp-route-page="@(list.Page - 1)" asp-route-search="@Model.Search">Previous Customers</a>
             }
             @if ((long)list.Page * list.PageSize < list.TotalMatching)
             {
-                <a class="btn btn-outline" asp-action="Index" asp-route-page="@(list.Page + 1)" asp-route-search="@Model.Search">Next Customers</a>
+                <a class="btn btn-secondary" asp-action="Index" asp-route-page="@(list.Page + 1)" asp-route-search="@Model.Search">Next Customers</a>
             }
         </nav>
     }

@@ -21,6 +21,10 @@
         </div>
     </div>
     <div class="heading-actions">
+        @if (Model.IsManager)
+        {
+            <a class="btn btn-secondary" href="/pppoe/@d.CustomerId/copy">Copy Account</a>
+        }
         @if (d.CanDelete && routerStatus == "Missing" && d.AccountState is ("Enabled" or "Disabled"))
         {
             <form method="post" asp-controller="Pppoe" asp-action="Recreate" asp-route-id="@d.CustomerId"
@@ -31,9 +35,9 @@
         }
         @if (d.CanDelete)
         {
-            <a class="btn btn-danger-outline" href="/pppoe/@d.CustomerId/delete">Delete Account</a>
+            <a class="btn btn-danger" href="/pppoe/@d.CustomerId/delete">Delete Account</a>
         }
-        <a class="btn btn-outline" href="/pppoe">Back to PPPoE</a>
+        <a class="btn btn-secondary" href="/pppoe">Back to PPPoE</a>
     </div>
 </div>
 @if (TempData[Netora.WebUI.Controllers.CustomersController.ToastKey] is string toast)
@@ -61,13 +65,13 @@
         </div>
     </div>
     <div class="module-actions">
-        <a class="btn btn-outline" href="/pppoe/@d.CustomerId">Refresh Router Status</a>
+        <a class="btn btn-secondary" href="/pppoe/@d.CustomerId">Refresh Router Status</a>
         @if (Model.IsManager && d.Session is { Connected: true, DisconnectReference: { } reference })
         {
             <form method="post" asp-controller="Pppoe" asp-action="Disconnect" asp-route-id="@d.CustomerId"
                   data-confirm="Disconnect the current session for @d.PppoeUsername? The subscriber can reconnect.">
                 <input type="hidden" name="sessionReference" value="@reference">
-                <button type="submit" class="btn btn-danger-outline">Force Disconnect</button>
+                <button type="submit" class="btn btn-danger">Force Disconnect</button>
             </form>
         }
     </div>
@@ -136,7 +140,7 @@
                 <form method="post" asp-controller="Pppoe" asp-action="Decide" asp-route-id="@d.CustomerId" asp-route-requestId="@pending.Id" class="state-form">
                     <label class="state-note">Decision note (optional)<input name="note" maxlength="500" placeholder="Visible in the request history"></label>
                     <button type="submit" name="approve" value="true" class="btn btn-primary">Approve @PppoeLabels.Operation(pending.Operation)</button>
-                    <button type="submit" name="approve" value="false" class="btn btn-outline">Reject</button>
+                    <button type="submit" name="approve" value="false" class="btn btn-secondary">Reject</button>
                 </form>
             }
         }
@@ -162,7 +166,7 @@
                   data-confirm="@(Model.IsManager ? $"{op} this account now?" : $"Send a request to {op.ToLowerInvariant()} this account?")">
                 <input type="hidden" name="operation" value="@op">
                 <label class="state-note">Reason (optional)<input name="reason" maxlength="500" placeholder="Why is this change needed?"></label>
-                <button type="submit" class="btn @(op == "Disable" ? "btn-outline" : "btn-primary")">@(Model.IsManager ? $"{op} Account" : $"Request {op}")</button>
+                <button type="submit" class="btn @(op == "Disable" ? "btn-secondary" : "btn-primary")">@(Model.IsManager ? $"{op} Account" : $"Request {op}")</button>
             </form>
         }
         @if (d.CanRequestPlanChange)
@@ -196,7 +200,7 @@
                   data-confirm="@(Model.IsManager ? "Terminate this account now? Its history is kept." : "Send a request to terminate this account?")">
                 <input type="hidden" name="operation" value="Terminate">
                 <label class="state-note">Reason (optional)<input name="reason" maxlength="500" placeholder="Why is the account ending?"></label>
-                <button type="submit" class="btn btn-danger-outline">@(Model.IsManager ? "Terminate Account" : "Request Termination")</button>
+                <button type="submit" class="btn btn-danger">@(Model.IsManager ? "Terminate Account" : "Request Termination")</button>
             </form>
             <p class="module-note">Termination keeps the customer, the PPPoE details and all history.@managerNote</p>
         }
@@ -221,7 +225,7 @@
     <partial name="_PppoePassword" model="@(new PppoePasswordViewModel(d.CustomerId, d.PasswordSet))" />
     @if (d.CanEdit)
     {
-        <div class="module-actions"><a class="btn btn-outline" href="#NewPassword">Change Password</a></div>
+        <div class="module-actions"><a class="btn btn-secondary" href="#NewPassword">Change Password</a></div>
         @if (d.AccountState == "Disabled")
         {
             <p class="module-note">Save the new password below, then enable the account to send it to MikroTik.</p>
@@ -231,7 +235,7 @@
     {
         <p class="module-note">Disable the account to unlock password editing.</p>
         <div class="module-actions">
-            <a class="btn btn-outline" href="#account-state-change">@(Model.IsManager ? "Go to Disable Account" : "Go to Request Disable")</a>
+            <a class="btn btn-secondary" href="#account-state-change">@(Model.IsManager ? "Go to Disable Account" : "Go to Request Disable")</a>
         </div>
     }
     else if (d.AccountState == "Enabled")
@@ -276,7 +280,7 @@
             {
                 <div class="module-actions">
                     <button class="btn btn-primary" type="submit">Save PPPoE Details</button>
-                    <a class="btn btn-outline" href="/pppoe/@d.CustomerId">Cancel</a>
+                    <a class="btn btn-secondary" href="/pppoe/@d.CustomerId">Cancel</a>
                 </div>
             }
         </fieldset>

@@ -255,13 +255,18 @@ internal sealed class RouterProvisioner(
 
         if (request.Operation == ApprovalOperation.CreatePppoe)
         {
+            var ownedSecret = existing is not null
+                && existing.Comment?.Contains(RouterRules.Marker(customer.Id), StringComparison.Ordinal) == true;
+            if (desired.RemoteAddress is { } remote && (existing is null || ownedSecret))
+                await CheckCreateAddressAsync(customer.Id, desired.Name, remote, ownedSecret ? existing?.Id : null, ct);
+
             if (existing is null)
             {
                 var created = await router.CreateSecretAsync(desired, ct);
                 customer.RouterSecretId = created.Id;
                 return $"Secret {created.Name} created";
             }
-            if (existing.Comment?.Contains(RouterRules.Marker(customer.Id), StringComparison.Ordinal) != true)
+            if (!ownedSecret)
             {
                 throw new RouterException(RouterErrorKind.Rejected,
                     $"A PPPoE secret named {existing.Name} already exists on the router and was not created by Netora. " +
@@ -291,6 +296,22 @@ internal sealed class RouterProvisioner(
             ApprovalOperation.TerminatePppoe => $"Secret {updated.Name} disabled (terminated, not deleted)",
             _ => $"Secret {updated.Name} updated",
         };
+    }
+
+    private async Task CheckCreateAddressAsync(int customerId, string username, string address, string? ownedId, CancellationToken ct)
+    {
+        var reserved = await db.Customers.AnyAsync(c => c.Id != customerId && c.PppoeDeletedAtUtc == null
+            && (c.PppoeRemoteAddress == address || c.PppoeLocalAddress == address), ct);
+        if (reserved)
+            throw new RouterException(RouterErrorKind.Rejected, "The subscriber IP address is already assigned in Netora.");
+
+        var secrets = await router.ListSecretsAsync(ct, includePasswords: false);
+        if (secrets.Any(s => s.Id != ownedId && RouterRules.UsesAddress(s, address)))
+            throw new RouterException(RouterErrorKind.Rejected, "The subscriber IP address is already assigned on MikroTik.");
+
+        var sessions = await router.ListActivePppoeSessionsAsync(ct);
+        if (sessions.Any(s => (ownedId is null || s.Name != username) && s.Address?.Trim() == address))
+            throw new RouterException(RouterErrorKind.Rejected, "The subscriber IP address is in use by an active MikroTik session.");
     }
 
     /// <summary>

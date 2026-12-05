@@ -72,7 +72,7 @@
         const left = 3;
         const top = 9;
         const bottom = height - 25;
-        graph.font = '11px Inter, system-ui, sans-serif';
+        graph.font = '11px ' + style.fontFamily;
         const tickLabels = Array.from({ length: 6 }, (_, i) =>
             (i * step).toLocaleString(undefined, { maximumFractionDigits: 3 }) + ' Mbps');
         const right = width - Math.ceil(Math.max(...tickLabels.map(label => graph.measureText(label).width))) - 10;

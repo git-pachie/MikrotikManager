@@ -11,6 +11,18 @@ internal sealed class DashboardQueries(NetoraDbContext db, IRouterClient router)
 {
     public async Task<DashboardDto> GetAsync(bool isManager, CancellationToken cancellationToken)
     {
+        var routerTask = CheckRouterAsync(cancellationToken);
+        var dashboardTask = ReadDashboardAsync(isManager, cancellationToken);
+        await Task.WhenAll(routerTask, dashboardTask);
+        var (counts, pending, recent) = await dashboardTask;
+        return new DashboardDto(counts.Values.Sum(), counts.GetValueOrDefault(CustomerStatus.Active),
+            counts.GetValueOrDefault(CustomerStatus.Disabled), counts.GetValueOrDefault(CustomerStatus.Terminated),
+            counts.GetValueOrDefault(CustomerStatus.PendingApproval), pending, await routerTask, recent);
+    }
+
+    private async Task<(Dictionary<CustomerStatus, int> Counts, int Pending, List<DashboardActivity> Recent)>
+        ReadDashboardAsync(bool isManager, CancellationToken cancellationToken)
+    {
         var customers = db.Customers.AsNoTracking().Where(c => isManager || !c.IsManagerOnly);
         var counts = await customers.GroupBy(c => c.Status)
             .Select(g => new { Status = g.Key, Total = g.Count() })
@@ -25,6 +37,11 @@ internal sealed class DashboardQueries(NetoraDbContext db, IRouterClient router)
                             select new DashboardActivity(customer.Id, customer.FirstName + " " + customer.LastName,
                                 activity.Action, activity.Outcome, activity.OccurredAtUtc)).Take(10).ToListAsync(cancellationToken);
 
+        return (counts, pending, recent);
+    }
+
+    private async Task<DashboardRouter> CheckRouterAsync(CancellationToken cancellationToken)
+    {
         bool reachable;
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         budget.CancelAfter(TimeSpan.FromSeconds(12));
@@ -42,9 +59,6 @@ internal sealed class DashboardQueries(NetoraDbContext db, IRouterClient router)
             reachable = false;
         }
 
-        return new DashboardDto(counts.Values.Sum(), counts.GetValueOrDefault(CustomerStatus.Active),
-            counts.GetValueOrDefault(CustomerStatus.Disabled), counts.GetValueOrDefault(CustomerStatus.Terminated),
-            counts.GetValueOrDefault(CustomerStatus.PendingApproval), pending,
-            new DashboardRouter(router.Mode, reachable, DateTimeOffset.UtcNow), recent);
+        return new DashboardRouter(router.Mode, reachable, DateTimeOffset.UtcNow);
     }
 }

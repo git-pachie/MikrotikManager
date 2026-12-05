@@ -170,6 +170,9 @@ public interface IRouterConnectionTester
 
 public static class RouterRules
 {
+    public static bool UsesAddress(RouterSecret secret, string address)
+        => secret.RemoteAddress?.Trim() == address || secret.LocalAddress?.Trim() == address;
+
     /// <summary>Marker appended to the comment of secrets Netora created, so a retry can recognise them.</summary>
     public static string Marker(int customerId) => $"[netora:NET-{customerId:0000}]";
 

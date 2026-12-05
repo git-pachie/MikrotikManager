@@ -1,4 +1,5 @@
 using FluentValidation;
+using Netora.Application.Pppoe;
 
 namespace Netora.Application.Customers;
 
@@ -32,7 +33,9 @@ public sealed record CreateCustomerRequest(
     string? NapBox,
     string? OnuSerial,
     string? OnuModel,
-    bool IsManagerOnly) : ICustomerFields;
+    bool IsManagerOnly,
+    int? CopyFromCustomerId = null,
+    string? PppoeRemoteAddress = null) : ICustomerFields;
 
 /// <summary>One set of rules for both forms, so Add and Edit can never disagree about what is valid.</summary>
 public abstract class CustomerFieldsValidator<T> : AbstractValidator<T> where T : ICustomerFields
@@ -60,7 +63,16 @@ public abstract class CustomerFieldsValidator<T> : AbstractValidator<T> where T 
     }
 }
 
-public sealed class CreateCustomerRequestValidator : CustomerFieldsValidator<CreateCustomerRequest>;
+public sealed class CreateCustomerRequestValidator : CustomerFieldsValidator<CreateCustomerRequest>
+{
+    public CreateCustomerRequestValidator()
+    {
+        RuleFor(x => x.PppoeRemoteAddress)
+            .Must(ip => UpdatePppoeRequestValidator.BeIPv4OrEmpty(ip))
+            .WithMessage("Enter a valid subscriber IPv4 address or leave it blank.")
+            .When(x => x.CopyFromCustomerId.HasValue);
+    }
+}
 
 public enum CreateCustomerOutcome
 {
@@ -68,6 +80,10 @@ public enum CreateCustomerOutcome
     ValidationFailed,
     DuplicatePppoeUsername,
     ManagerOnlyNotAllowed,
+    CopyNotFound,
+    DuplicatePppoeAddress,
+    RouterUnavailable,
+    Conflict,
 }
 
 public sealed record CreateCustomerResult(

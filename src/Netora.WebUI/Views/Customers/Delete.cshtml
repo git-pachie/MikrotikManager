@@ -24,13 +24,13 @@
         <div class="module-actions">
             @if (Model.CanDeletePppoe)
             {
-                <a class="btn btn-danger-outline" href="/pppoe/@Model.Id/delete?from=customer">Delete PPPoE Account</a>
+                <a class="btn btn-danger" href="/pppoe/@Model.Id/delete?from=customer">Delete PPPoE Account</a>
             }
             else
             {
                 <a class="btn btn-primary" href="/pppoe/@Model.Id">View PPPoE Deletion</a>
             }
-            <a class="btn btn-outline" href="/customers/@Model.Id">Cancel</a>
+            <a class="btn btn-secondary" href="/customers/@Model.Id">Cancel</a>
         </div>
     }
     else
@@ -40,7 +40,7 @@
         <form asp-controller="Customers" asp-action="Delete" asp-route-id="@Model.Id" method="post" class="module-actions">
             <input type="hidden" name="concurrencyStamp" value="@Model.ConcurrencyStamp">
             <button type="submit" class="btn btn-danger">Delete Customer</button>
-            <a class="btn btn-outline" href="/customers/@Model.Id">Cancel</a>
+            <a class="btn btn-secondary" href="/customers/@Model.Id">Cancel</a>
         </form>
     }
 </section>

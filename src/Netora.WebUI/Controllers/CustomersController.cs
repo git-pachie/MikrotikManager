@@ -13,7 +13,7 @@ public class CustomersController(INetoraApiClient apiClient) : Controller
     [HttpGet("/customers/{id:int}/delete")]
     public async Task<IActionResult> ConfirmDelete(int id, CancellationToken cancellationToken)
     {
-        if (!IsManager) return DeleteDenied();
+        if (!IsManager) return AccessDeniedPage();
         var result = await apiClient.GetCustomerAsync(id, cancellationToken);
         if (result.Error?.Code == "not_found") return CustomerNotFound();
         if (result.Data is { } customer) return View("Delete", customer);
@@ -25,7 +25,7 @@ public class CustomersController(INetoraApiClient apiClient) : Controller
     [HttpPost("/customers/{id:int}/delete")]
     public async Task<IActionResult> Delete(int id, string? concurrencyStamp, CancellationToken cancellationToken)
     {
-        if (!IsManager) return DeleteDenied();
+        if (!IsManager) return AccessDeniedPage();
         var result = await apiClient.DeleteCustomerAsync(id, new DeleteCustomerRequest(concurrencyStamp ?? string.Empty), cancellationToken);
         if (result.Success)
         {
@@ -37,7 +37,7 @@ public class CustomersController(INetoraApiClient apiClient) : Controller
         return Redirect($"/customers/{id}/delete");
     }
 
-    private ViewResult DeleteDenied()
+    private ViewResult AccessDeniedPage()
     {
         Response.StatusCode = StatusCodes.Status403Forbidden;
         return View("~/Views/Account/AccessDenied.cshtml");
@@ -126,9 +126,33 @@ public class CustomersController(INetoraApiClient apiClient) : Controller
         return View(model);
     }
 
+    [HttpGet("/pppoe/{id:int}/copy")]
+    public async Task<IActionResult> CopyPppoe(int id, CancellationToken cancellationToken)
+    {
+        if (!IsManager) return AccessDeniedPage();
+        var result = await apiClient.GetCustomerAsync(id, cancellationToken);
+        if (result.Data is not { PppoeDeleted: false } source)
+        {
+            if (result.Success || result.Error?.Code == "not_found") return CustomerNotFound();
+            TempData[ErrorKey] = result.Error?.Message ?? "The PPPoE account could not be loaded.";
+            return Redirect("/pppoe");
+        }
+
+        var model = new CustomerFormViewModel
+        {
+            CopyFromCustomerId = id,
+            PlanName = source.PlanName,
+            NapBox = source.NapBox,
+            IsManagerOnly = source.IsManagerOnly,
+        };
+        await FillOptionsAsync(model, cancellationToken);
+        return View("Create", model);
+    }
+
     [HttpPost("/customers/new")]
     public async Task<IActionResult> Create(CustomerFormViewModel model, CancellationToken cancellationToken)
     {
+        if (model.IsPppoeCopy && !IsManager) return AccessDeniedPage();
         model.CanSetManagerOnly = IsManager;
         if (model.IsManagerOnly && !model.CanSetManagerOnly)
             ModelState.AddModelError(string.Empty, "Only Managers can restrict customer visibility.");
@@ -142,7 +166,9 @@ public class CustomersController(INetoraApiClient apiClient) : Controller
         var result = await apiClient.CreateCustomerAsync(model.ToRequest(), cancellationToken);
         if (result.Success && result.Data is not null)
         {
-            TempData[ToastKey] = "Customer saved as Pending Approval. Set the PPPoE password below so a Manager can approve account creation.";
+            TempData[ToastKey] = model.IsPppoeCopy
+                ? "PPPoE copy saved as Pending Approval. Set its password below."
+                : "Customer saved as Pending Approval. Set the PPPoE password below so a Manager can approve account creation.";
             return Redirect($"/pppoe/{result.Data.Id}");
         }
 

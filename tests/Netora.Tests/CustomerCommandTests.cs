@@ -69,6 +69,86 @@ public class CustomerCreateTests
         Assert.Contains(nameof(CreateCustomerRequest.PppoeUsername), result.Errors!.Keys);
         Assert.Empty(await db.Customers.ToListAsync());
     }
+
+    [Fact]
+    public async Task Copy_saves_a_new_pending_account_with_the_source_service_settings()
+    {
+        using var fixture = new TestDb();
+        var ids = fixture.Seed();
+        await using var db = fixture.NewContext();
+        var source = await db.Customers.SingleAsync(c => c.Id == ids.Normal);
+        source.PppoeLocalAddress = "10.0.0.1";
+        source.PppoeRemoteAddress = "10.0.0.2";
+        source.PppoeProfileOverride = "Fiber 100 custom";
+        source.PppoePasswordProtected = fixture.Passwords.Protect("Source#Password");
+        source.RouterSecretId = "*A";
+        await db.SaveChangesAsync();
+        var request = TestDb.NewCustomer() with
+        {
+            CopyFromCustomerId = source.Id,
+            PlanName = "Fiber 100 Mbps",
+            PppoeRemoteAddress = "10.0.0.10",
+        };
+        var router = new FakeRouter();
+
+        var result = await fixture.Commands(db, router).CreateAsync(request, TestDb.Manager, default);
+
+        Assert.Equal(CreateCustomerOutcome.Created, result.Outcome);
+        var copy = await db.Customers.SingleAsync(c => c.Id == result.CustomerId);
+        Assert.Equal((CustomerStatus.PendingApproval, "new_user", "10.0.0.10", "10.0.0.1", "Fiber 100 custom"),
+            (copy.Status, copy.PppoeUsername, copy.PppoeRemoteAddress, copy.PppoeLocalAddress, copy.PppoeProfileOverride));
+        Assert.Null(copy.PppoePasswordProtected);
+        Assert.Null(copy.RouterSecretId);
+        Assert.Equal("10.0.0.2", source.PppoeRemoteAddress);
+        var approval = Assert.Single(await db.ApprovalRequests.ToListAsync());
+        Assert.Equal(copy.Id, approval.CustomerId);
+        Assert.Equal(0, router.Creates);
+    }
+
+    [Theory]
+    [InlineData("maria_santos", null, true, CreateCustomerOutcome.DuplicatePppoeUsername)]
+    [InlineData("router_only", null, true, CreateCustomerOutcome.DuplicatePppoeUsername)]
+    [InlineData("session_only", null, true, CreateCustomerOutcome.DuplicatePppoeUsername)]
+    [InlineData("new_user", "10.0.0.7", true, CreateCustomerOutcome.DuplicatePppoeAddress)]
+    [InlineData("new_user", "10.0.0.8", true, CreateCustomerOutcome.DuplicatePppoeAddress)]
+    [InlineData("new_user", "10.0.0.9", true, CreateCustomerOutcome.DuplicatePppoeAddress)]
+    [InlineData("new_user", "10.0.0.300", true, CreateCustomerOutcome.ValidationFailed)]
+    [InlineData("new_user", "10.0.0.10", false, CreateCustomerOutcome.RouterUnavailable)]
+    public async Task Copy_rejects_conflicts_in_sql_and_mikrotik(
+        string username, string? address, bool routerReachable, CreateCustomerOutcome expected)
+    {
+        using var fixture = new TestDb();
+        var ids = fixture.Seed();
+        await using var db = fixture.NewContext();
+        var existing = await db.Customers.SingleAsync(c => c.Id == ids.ManagerOnly);
+        existing.PppoeRemoteAddress = "10.0.0.7";
+        await db.SaveChangesAsync();
+        var router = new FakeRouter { Down = !routerReachable };
+        router.Secrets.Add(new("*A", "ROUTER_ONLY", null, "default", true, null, "10.0.0.8", null, "pppoe"));
+        router.Online.Add("session_only");
+        var request = TestDb.NewCustomer(username) with { CopyFromCustomerId = ids.Normal, PppoeRemoteAddress = address };
+
+        var result = await fixture.Commands(db, router).CreateAsync(request, TestDb.Manager, default);
+
+        Assert.Equal(expected, result.Outcome);
+        Assert.Equal(4, await db.Customers.CountAsync());
+        Assert.Empty(await db.ApprovalRequests.ToListAsync());
+        Assert.Equal(0, router.Creates);
+    }
+
+    [Fact]
+    public async Task Staff_cannot_submit_a_pppoe_copy()
+    {
+        using var fixture = new TestDb();
+        var ids = fixture.Seed();
+        await using var db = fixture.NewContext();
+        var request = TestDb.NewCustomer() with { CopyFromCustomerId = ids.Normal };
+
+        var result = await fixture.Commands(db).CreateAsync(request, TestDb.Staff, default);
+
+        Assert.Equal(CreateCustomerOutcome.ManagerOnlyNotAllowed, result.Outcome);
+        Assert.Equal(4, await db.Customers.CountAsync());
+    }
 }
 
 public class CustomerUpdateTests

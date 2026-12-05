@@ -13,7 +13,7 @@
             <p>Review customer PPPoE operations and authorise provisioning.</p>
         </div>
     </div>
-    <div class="heading-actions"><a class="btn btn-outline" href="/customers">Customers</a></div>
+    <div class="heading-actions"><a class="btn btn-secondary" href="/customers">Customers</a></div>
 </div>
 @if (TempData[Netora.WebUI.Controllers.CustomersController.ToastKey] is string toast)
 {
@@ -56,7 +56,7 @@
             <tbody>
                 @if (data.Items.Count == 0)
                 {
-                    <tr><td colspan="7" style="text-align:center;padding:28px">@(pendingView && Model.Search is null ? "No requests are waiting for review." : "No matching requests found.")</td></tr>
+                    <tr><td colspan="7" class="table-empty">@(pendingView && Model.Search is null ? "No requests are waiting for review." : "No matching requests found.")</td></tr>
                 }
                 @foreach (var r in data.Items)
                 {
@@ -68,7 +68,7 @@
                         <td>@ApprovalLabels.Date(r.RequestedAtUtc)</td>
                         <td><span class="pill @ApprovalLabels.StatusPill(r.Status)">@r.Status</span></td>
                         <td>
-                            <a class="btn @(r.Status == "Pending" && Model.IsManager ? "btn-primary" : "btn-outline")" href="/approvals/@r.Id">@(r.Status == "Pending" && Model.IsManager ? "Review" : "View")</a>
+                            <a class="btn @(r.Status == "Pending" && Model.IsManager ? "btn-primary" : "btn-secondary")" href="/approvals/@r.Id">@(r.Status == "Pending" && Model.IsManager ? "Review" : "View")</a>
                         </td>
                     </tr>
                 }

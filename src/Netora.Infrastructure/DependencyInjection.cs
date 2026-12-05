@@ -30,10 +30,10 @@ public static class DependencyInjection
         services.TryAddSingleton<IActivityLog>(NullActivityLog.Instance);
         services.AddScoped<ActivityLogInterceptor>();
 
-        services.AddDbContext<NetoraDbContext>((sp, options) =>
+        services.AddDbContextFactory<NetoraDbContext>((sp, options) =>
             options.UseSqlServer(connectionString, sql =>
                     sql.MigrationsAssembly(typeof(NetoraDbContext).Assembly.FullName))
-                .AddInterceptors(sp.GetRequiredService<ActivityLogInterceptor>()));
+                .AddInterceptors(sp.GetRequiredService<ActivityLogInterceptor>()), ServiceLifetime.Scoped);
 
         services.AddScoped<IDatabaseProbe, DatabaseProbe>();
 

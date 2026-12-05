@@ -10,7 +10,7 @@
         <svg class="icon"><use href="#upload" /></svg>
         <div><h1>Backups</h1><p>Manage and review SQL Server database backups.</p></div>
     </div>
-    <div class="heading-actions"><a class="btn btn-outline" href="/backups">Refresh</a></div>
+    <div class="heading-actions"><a class="btn btn-secondary" href="/backups">Refresh</a></div>
 </div>
 @if (TempData[Netora.WebUI.Controllers.CustomersController.ToastKey] is string toast)
 {
@@ -52,7 +52,7 @@
             <div class="module-actions"><button type="submit" class="btn btn-primary">Save Backup Settings</button></div>
         </form>
         <form asp-action="Run" method="post" class="module-actions" data-confirm="Queue a full database backup now?">
-            <button type="submit" class="btn btn-outline" disabled="@(settings.Destination is null || settings.ManualRunQueued)">Run Backup</button>
+            <button type="submit" class="btn btn-secondary" disabled="@(settings.Destination is null || settings.ManualRunQueued)">Run Backup</button>
         </form>
     }
 </section>

@@ -1,0 +1,37 @@
+@using Netora.WebUI.Navigation
+@{
+    var current = ViewData["Nav"] as string;
+    var isManager = User.IsInRole("Manager");
+    var groups = NavItems.All.Where(item => !item.ManagerOnly || isManager).GroupBy(item => item.Group);
+}
+<nav id="main-navigation" class="main-navigation" aria-label="Main navigation">
+    <ul class="main-nav-list">
+        @foreach (var group in groups)
+        {
+            if (group.Key is null)
+            {
+                foreach (var item in group)
+                {
+                    <li><partial name="_NavLink" model="item" /></li>
+                }
+            }
+            else
+            {
+                var isCurrent = group.Any(item => item.Key == current);
+                <li>
+                    <details class="nav-group" name="netora-sections" open="@isCurrent">
+                        <summary class="main-nav-link" data-current="@(isCurrent ? "true" : null)">
+                            @group.Key <svg class="icon" aria-hidden="true"><use href="#chevron" /></svg>
+                        </summary>
+                        <ul class="nav-group-links">
+                            @foreach (var item in group)
+                            {
+                                <li><partial name="_NavLink" model="item" /></li>
+                            }
+                        </ul>
+                    </details>
+                </li>
+            }
+        }
+    </ul>
+</nav>

@@ -9,7 +9,7 @@
         <svg class="icon"><use href="#home" /></svg>
         <div><h1>Dashboard</h1><p>Network overview, subscriber operations, and service requests.</p></div>
     </div>
-    <div class="heading-actions"><a class="btn btn-outline" href="/customers">Customers</a></div>
+    <div class="heading-actions"><a class="btn btn-secondary" href="/customers">Customers</a></div>
 </div>
 @if (Model is null)
 {
@@ -79,9 +79,9 @@
         <a class="btn btn-primary" href="/customers/new">Add Customer</a>
         @if (User.IsInRole("Manager"))
         {
-            <a class="btn btn-outline" href="/pppoe/import">Import PPPoE</a>
+            <a class="btn btn-secondary" href="/pppoe/import">Import PPPoE</a>
         }
-        <a class="btn btn-outline" href="/approvals">@(User.IsInRole("Manager") ? "Review Approvals" : "View Approvals")</a>
-        <a class="btn btn-outline" href="/diagnostics">Run Diagnostics</a>
+        <a class="btn btn-secondary" href="/approvals">@(User.IsInRole("Manager") ? "Review Approvals" : "View Approvals")</a>
+        <a class="btn btn-secondary" href="/diagnostics">Run Diagnostics</a>
     </div>
 </section>

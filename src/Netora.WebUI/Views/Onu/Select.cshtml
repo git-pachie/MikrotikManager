@@ -29,7 +29,7 @@
                     <tr><td>@customer.Name</td><td>@customer.PppoeUsername</td><td>
                         @if (customer.Status != "Terminated" || User.IsInRole("Manager"))
                         {
-                            <a class="btn btn-outline" href="/onu-history/@customer.Id/replace">Select</a>
+                            <a class="btn btn-secondary" href="/onu-history/@customer.Id/replace">Select</a>
                         }
                         else { <span>Read-only</span> }
                     </td></tr>
@@ -40,11 +40,11 @@
     <nav class="module-actions" aria-label="Customer pages">
         @if (Model.Page > 1)
         {
-            <a class="btn btn-outline" asp-action="Select" asp-route-page="@(Model.Page - 1)" asp-route-search="@ViewData["Search"]">Previous</a>
+            <a class="btn btn-secondary" asp-action="Select" asp-route-page="@(Model.Page - 1)" asp-route-search="@ViewData["Search"]">Previous</a>
         }
         @if ((long)Model.Page * Model.PageSize < Model.TotalMatching)
         {
-            <a class="btn btn-outline" asp-action="Select" asp-route-page="@(Model.Page + 1)" asp-route-search="@ViewData["Search"]">Next</a>
+            <a class="btn btn-secondary" asp-action="Select" asp-route-page="@(Model.Page + 1)" asp-route-search="@ViewData["Search"]">Next</a>
         }
     </nav>
 </section>

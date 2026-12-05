@@ -15,6 +15,10 @@
     <div class="module-head"><h2>PPPoE &amp; Subscription</h2></div>
     <div class="module-fields">
         <label>PPPoE Username *<input asp-for="PppoeUsername" required maxlength="40" pattern="[A-Za-z0-9._\-]{3,40}" placeholder="juan_dc" autocomplete="off" readonly="@Model.ServiceFieldsLocked"><span asp-validation-for="PppoeUsername" class="field-error"></span></label>
+        @if (Model.IsPppoeCopy)
+        {
+            <label>Subscriber IP Address<input asp-for="PppoeRemoteAddress" maxlength="15" placeholder="Optional IPv4 address" inputmode="decimal"><span asp-validation-for="PppoeRemoteAddress" class="field-error"></span></label>
+        }
         @if (Model.ServiceFieldsLocked)
         {
             <label>Internet Plan *<input asp-for="PlanName" readonly><span asp-validation-for="PlanName" class="field-error"></span></label>
@@ -59,12 +63,17 @@
         @if (Model.IsEdit)
         {
             <button class="btn btn-primary" type="submit">Save Changes</button>
-            <a class="btn btn-outline" href="/customers/@Model.Id">Cancel</a>
+            <a class="btn btn-secondary" href="/customers/@Model.Id">Cancel</a>
+        }
+        else if (Model.IsPppoeCopy)
+        {
+            <button class="btn btn-primary" type="submit">Save Copy</button>
+            <a class="btn btn-secondary" href="/pppoe">Cancel</a>
         }
         else
         {
             <button class="btn btn-primary" type="submit">Submit for Approval</button>
-            <button class="btn btn-outline" type="reset">Clear Form</button>
+            <button class="btn btn-secondary" type="reset">Clear Form</button>
         }
     </div>
     @if (!Model.IsEdit)

@@ -11,7 +11,7 @@
             <p>Manage pricing, advertised speeds, and MikroTik PPP profiles.</p>
         </div>
     </div>
-    <div class="heading-actions"><a class="btn btn-outline" href="/customers">Customers</a></div>
+    <div class="heading-actions"><a class="btn btn-secondary" href="/customers">Customers</a></div>
 </div>
 @if (TempData[Netora.WebUI.Controllers.CustomersController.ToastKey] is string toast)
 {
@@ -67,19 +67,19 @@
                                 {
                                     <div class="plan-actions">
                                         <a class="btn btn-primary" href="/plans/@p.Id/edit">Edit</a>
-                                        <a class="btn btn-outline" href="/plans/new?copyFrom=@p.Id" title="New plan filled in from this one">Copy</a>
+                                        <a class="btn btn-secondary" href="/plans/new?copyFrom=@p.Id" title="New plan filled in from this one">Copy</a>
                                         @if (p.DownloadMbps is { } down && p.UploadMbps is { } up)
                                         {
                                             var rate = Netora.Application.Router.RouterRules.RateLimit(up, down);
                                             <form method="post" action="/plans/@p.Id/send-to-router"
                                                   data-confirm="Send PPP profile '@p.RouterProfile' to the router with rate-limit @rate (upload/download)? It is created if missing; otherwise only its rate-limit changes, for every customer using it (@p.Subscribers on this plan) from their next connection.">
                                                 @Html.AntiForgeryToken()
-                                                <button type="submit" class="btn btn-outline">Send to Router</button>
+                                                <button type="submit" class="btn btn-secondary">Send to Router</button>
                                             </form>
                                         }
                                         else
                                         {
-                                            <button type="button" class="btn btn-outline" disabled title="Enter the download and upload speeds first.">Send to Router</button>
+                                            <button type="button" class="btn btn-secondary" disabled title="Enter the download and upload speeds first.">Send to Router</button>
                                         }
                                     </div>
                                 }
@@ -101,7 +101,7 @@
         <h2>Plan Configuration</h2>
         @if (Model.IsManager)
         {
-            <a class="btn btn-outline" href="/plans/router-check" title="Reads the PPP profiles on the router. Changes nothing.">Check Router Profiles</a>
+            <a class="btn btn-secondary" href="/plans/router-check" title="Reads the PPP profiles on the router. Changes nothing.">Check Router Profiles</a>
         }
     </div>
     <p>Each plan maps to a RouterOS PPP profile. Plan changes for existing customers require Manager approval before provisioning.</p>

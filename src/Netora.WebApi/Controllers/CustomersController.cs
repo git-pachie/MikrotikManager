@@ -72,7 +72,7 @@ public sealed class CustomersController(ICustomerQueries customers, ICustomerCom
 
     /// <summary>
     /// Creates a customer in the Pending Approval state. Staff and Managers may create; only Managers may set
-    /// the Manager-only flag. Nothing is sent to MikroTik.
+    /// the Manager-only flag or copy an account. A copy checks MikroTik before saving.
     /// </summary>
     [HttpPost]
     [ProducesResponseType(typeof(ApiResponse<CreatedCustomerDto>), StatusCodes.Status201Created)]
@@ -95,8 +95,18 @@ public sealed class CustomersController(ICustomerQueries customers, ICustomerCom
                 "validation_failed", "One or more validation errors occurred.", traceId, result.Errors)),
             CreateCustomerOutcome.DuplicatePppoeUsername => Conflict(ApiResponse<CreatedCustomerDto>.Fail(
                 "duplicate_pppoe_username", "This PPPoE Username is already in use.", traceId, result.Errors)),
+            CreateCustomerOutcome.DuplicatePppoeAddress => Conflict(ApiResponse<CreatedCustomerDto>.Fail(
+                "duplicate_pppoe_address", "This subscriber IP address is already in use.", traceId, result.Errors)),
+            CreateCustomerOutcome.CopyNotFound => NotFound(ApiResponse<CreatedCustomerDto>.Fail(
+                "not_found", "The PPPoE account to copy could not be found.", traceId)),
+            CreateCustomerOutcome.Conflict => Conflict(ApiResponse<CreatedCustomerDto>.Fail(
+                "conflict", "Another save overlapped this request. Try saving again.", traceId)),
+            CreateCustomerOutcome.RouterUnavailable => StatusCode(StatusCodes.Status503ServiceUnavailable,
+                ApiResponse<CreatedCustomerDto>.Fail("router_unavailable",
+                    "MikroTik could not be checked for duplicate usernames and addresses. Try again when it is reachable.", traceId)),
             CreateCustomerOutcome.ManagerOnlyNotAllowed => StatusCode(StatusCodes.Status403Forbidden,
-                ApiResponse<CreatedCustomerDto>.Fail("forbidden", "Only Managers can restrict customer visibility.", traceId)),
+                ApiResponse<CreatedCustomerDto>.Fail("forbidden", request.CopyFromCustomerId.HasValue
+                    ? "Only Managers can copy PPPoE accounts." : "Only Managers can restrict customer visibility.", traceId)),
             _ => throw new InvalidOperationException($"Unhandled outcome {result.Outcome}"),
         };
     }

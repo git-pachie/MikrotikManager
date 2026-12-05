@@ -5,7 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>@(ViewData["Title"] ?? "Netora") | Netora MikroTik Manager</title>
-    <link rel="preload" href="~/fonts/Inter-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="~/fonts/DMSans-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="~/css/fonts.css" asp-append-version="true">
     <link rel="stylesheet" href="~/lib/bootstrap/css/bootstrap.min.css" asp-append-version="true">
     <link rel="stylesheet" href="~/css/netora.css" asp-append-version="true">
@@ -14,10 +14,14 @@
 <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
     <partial name="_Icons" />
-    <div class="app">
-        <partial name="_Sidebar" />
-        <div class="workspace">
+    <div class="app side-layout">
+        <header class="app-header">
             <partial name="_Topbar" />
+        </header>
+        <aside class="app-sidebar">
+            <partial name="_Navigation" />
+        </aside>
+        <div class="workspace">
             <main class="content" id="main-content" tabindex="-1">
                 @RenderBody()
             </main>

@@ -23,9 +23,9 @@
     <div class="heading-actions">
         @if (d.AccountState != "Deleted")
         {
-            <a class="btn btn-outline" href="/pppoe/@d.CustomerId">PPPoE Account</a>
+            <a class="btn btn-secondary" href="/pppoe/@d.CustomerId">PPPoE Account</a>
         }
-        <a class="btn btn-outline" href="/approvals">Back to Approvals</a>
+        <a class="btn btn-secondary" href="/approvals">Back to Approvals</a>
     </div>
 </div>
 @if (TempData[Netora.WebUI.Controllers.CustomersController.ToastKey] is string toast)
@@ -136,7 +136,7 @@
                     </div>
                     <div class="module-actions">
                         <button type="submit" name="approve" value="true" id="confirm-pppoe-approval" class="btn btn-primary" disabled>Approve Account</button>
-                        <button type="button" id="close-pppoe-approval" class="btn btn-outline">Cancel</button>
+                        <button type="button" id="close-pppoe-approval" class="btn btn-secondary">Cancel</button>
                     </div>
                 </dialog>
             }
@@ -144,7 +144,7 @@
             {
                 <button type="submit" name="approve" value="true" class="btn btn-primary" disabled="@(d.ApproveBlockedReason is not null)">Approve</button>
             }
-            <button type="submit" name="approve" value="false" class="btn btn-outline">Reject</button>
+            <button type="submit" name="approve" value="false" class="btn btn-secondary">Reject</button>
         </form>
         <p class="module-note">Approving saves the change in Netora and then sends it to the @(d.RouterMode == "Mock" ? "mock router" : "MikroTik router"). The router result is tracked separately under Router below; a router failure never undoes the approval.</p>
     }
@@ -196,7 +196,7 @@
                 <form method="post" asp-controller="Approvals" asp-action="Retry" asp-route-id="@d.Id" class="module-actions"
                       data-confirm="Re-create @d.PppoeUsername on the router using the saved account settings?">
                     <input type="hidden" name="recreateMissing" value="true">
-                    <button type="submit" class="btn btn-outline">Re-create on Router</button>
+                    <button type="submit" class="btn btn-secondary">Re-create on Router</button>
                     <span class="module-note">Creates the missing PPPoE secret with the saved password, plan, and IP settings.</span>
                 </form>
             }

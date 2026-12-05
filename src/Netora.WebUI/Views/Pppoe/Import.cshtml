@@ -16,7 +16,7 @@
             <p>Preview existing RouterOS PPPoE secrets before importing into SQL Server.</p>
         </div>
     </div>
-    <div class="heading-actions"><a class="btn btn-outline" href="/pppoe">PPPoE Management</a></div>
+    <div class="heading-actions"><a class="btn btn-secondary" href="/pppoe">PPPoE Management</a></div>
 </div>
 @if (TempData[Netora.WebUI.Controllers.CustomersController.ToastKey] is string toast)
 {
@@ -56,7 +56,7 @@
             @Html.AntiForgeryToken()
             <button type="submit" class="btn btn-primary" disabled="@(!Model.IsManager)" title="@(Model.IsManager ? null : "Only Managers can import")">Scan Router</button>
         </form>
-        <button type="submit" form="importForm" class="btn btn-outline" disabled="@(scan is not { NewCount: > 0 })">Confirm Import</button>
+        <button type="submit" form="importForm" class="btn btn-secondary" disabled="@(scan is not { NewCount: > 0 })">Confirm Import</button>
     </div>
     <p class="module-note">Import preserves router settings and assigns new records to UNKNOWN NAP. Usernames linked to existing, unarchived customers are skipped.</p>
 </section>

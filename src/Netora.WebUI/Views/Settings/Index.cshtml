@@ -13,7 +13,7 @@
             <p>Configure application, router, notifications, and operational defaults.</p>
         </div>
     </div>
-    <div class="heading-actions"><a class="btn btn-outline" href="/customers">Customers</a></div>
+    <div class="heading-actions"><a class="btn btn-secondary" href="/customers">Customers</a></div>
 </div>
 @if (TempData[Netora.WebUI.Controllers.CustomersController.ToastKey] is string toast)
 {
@@ -62,7 +62,7 @@
         </div>
         <div class="module-actions">
             <button type="submit" class="btn btn-primary">Save Router Settings</button>
-            <button type="submit" class="btn btn-outline" form="test-router" title="Uses the saved settings. Save first if you changed anything.">Test Connection</button>
+            <button type="submit" class="btn btn-secondary" form="test-router" title="Uses the saved settings. Save first if you changed anything.">Test Connection</button>
             @if (d.Router.PasswordSet)
             {
                 <label class="module-check"><input asp-for="Router.ClearPassword" type="checkbox"> Remove the saved password</label>
@@ -127,7 +127,7 @@
     </form>
     <form method="post" action="/settings/email/test" class="module-actions">
         @Html.AntiForgeryToken()
-        <button type="submit" class="btn btn-outline">Send Test Email to Me</button>
+        <button type="submit" class="btn btn-secondary">Send Test Email to Me</button>
         <span class="module-note">Uses the saved SMTP settings to send to the address in My Profile.</span>
     </form>
     <p class="module-note">Netora encrypts the SMTP password and shows only whether it is saved.</p>

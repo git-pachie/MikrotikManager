@@ -15,7 +15,7 @@
             <p>@(d.IsSystem ? "Review customers without a NAP box and assign them." : "Review customers assigned to a selected NAP box.")</p>
         </div>
     </div>
-    <div class="heading-actions"><a class="btn btn-outline" href="/customers">Customers</a></div>
+    <div class="heading-actions"><a class="btn btn-secondary" href="/customers">Customers</a></div>
 </div>
 @if (TempData[Netora.WebUI.Controllers.CustomersController.ToastKey] is string toast)
 {
@@ -100,7 +100,7 @@
                                         <select name="napBox" required aria-label="New NAP box for @c.Name">
                                             @foreach (var code in d.MoveTargets) { <option value="@code">@code</option> }
                                         </select>
-                                        <button type="submit" class="btn btn-outline">Move</button>
+                                        <button type="submit" class="btn btn-secondary">Move</button>
                                     </form>
                                 }
                             </td>

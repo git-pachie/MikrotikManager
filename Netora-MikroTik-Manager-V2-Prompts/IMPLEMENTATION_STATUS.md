@@ -209,3 +209,13 @@ Managers can save the SMTP host, port, login, password, TLS mode, timeout and ce
 Netora uses solid navigation colors, border-defined surfaces, compact corners, and dark-mode status colors across the shared Web UI. Chrome checks at 1440px and 390px covered the Customers mockup with the production styles and theme switch script, and the live sign-in page with each saved browser theme. The Release build and all 229 tests passed.
 
 The Dashboard cards align their labels, values, and supporting text. Chrome checks with sample data verified both themes at widths of 390px, 768px, 1241px, and 1440px.
+
+## Horizontal navigation (2026-12-06)
+
+The shared signed-in shell uses a horizontal navigation row and a collapsible menu on smaller screens. Dashboard, Customers, and PPPoE Management are direct links. Network, Operations, and Administration group the other pages by task and role. A local Razor preview verified Manager and Staff links, active states, and Escape-key navigation in both themes at widths of 320px, 390px, 901px, and 1440px. The Release build and all 229 automated tests passed.
+
+The application now uses the reference template's DM Sans typeface. Chrome verified the loaded font on dashboard, navigation, and sign-in text at desktop and mobile widths.
+
+The main menu now sits in a left sidebar on desktop and opens as a left drawer on mobile. The current section expands in place, and the mobile drawer blurs the content until it closes. Chrome checks covered both themes, Manager and Staff links, keyboard focus, and drawer dismissal at 320px, 390px, 901px, and 1440px.
+
+The shared styles use 14px control text, compact padding, square corners, and contrast-adjusted form borders. Netora's ten default button variants follow the DREZOC `ui-buttons.html` example, including the white labels on colored buttons and the dark-theme Light, White, and Link treatments. Chrome checked the button palette and Customers actions in both themes at 390px and 1440px. The Release build and 229 tests passed.

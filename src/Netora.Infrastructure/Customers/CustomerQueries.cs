@@ -19,19 +19,26 @@ internal sealed class CustomerQueries(NetoraDbContext db, IOptions<AttachmentOpt
         if (!includeManagerOnly)
             visible = visible.Where(c => !c.IsManagerOnly);
 
-        var stats = await visible
+        var pageSize = CustomerListQuery.AllowedPageSizes.Contains(query.PageSize) ? query.PageSize : 10;
+        var summary = await visible
             .GroupBy(_ => 1)
-            .Select(g => new CustomerStatsDto(
-                g.Count(),
-                g.Count(c => c.Status == CustomerStatus.Active),
-                g.Count(c => c.Status == CustomerStatus.Disabled),
-                g.Count(c => c.Status == CustomerStatus.Terminated),
-                g.Count(c => c.Nap.Code == Customer.UnknownNap)))
-            .FirstOrDefaultAsync(cancellationToken) ?? new CustomerStatsDto(0, 0, 0, 0, 0);
+            .Select(g => new
+            {
+                Total = g.Count(),
+                Active = g.Count(c => c.Status == CustomerStatus.Active),
+                Disabled = g.Count(c => c.Status == CustomerStatus.Disabled),
+                Terminated = g.Count(c => c.Status == CustomerStatus.Terminated),
+                UnknownNap = g.Count(c => c.Nap.Code == Customer.UnknownNap),
+                ContainsSample = g.Count(c => c.IsSampleData) > 0,
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (summary is null)
+            return new CustomerListDto([], 0, 1, pageSize, new CustomerStatsDto(0, 0, 0, 0, 0),
+                [], [], false, router?.Mode);
 
+        var stats = new CustomerStatsDto(summary.Total, summary.Active, summary.Disabled, summary.Terminated, summary.UnknownNap);
         var napOptions = await visible.Select(c => c.Nap.Code).Distinct().OrderBy(n => n).ToListAsync(cancellationToken);
         var planOptions = await visible.Select(c => c.Plan.Name).Distinct().OrderBy(p => p).ToListAsync(cancellationToken);
-        var containsSample = await visible.AnyAsync(c => c.IsSampleData, cancellationToken);
 
         var filtered = visible;
         var search = query.Search?.Trim();
@@ -50,8 +57,10 @@ internal sealed class CustomerQueries(NetoraDbContext db, IOptions<AttachmentOpt
         if (!string.IsNullOrWhiteSpace(query.Plan) && !IsAll(query.Plan))
             filtered = filtered.Where(c => c.Plan.Name == query.Plan);
 
-        var pageSize = CustomerListQuery.AllowedPageSizes.Contains(query.PageSize) ? query.PageSize : 10;
-        var totalMatching = await filtered.CountAsync(cancellationToken);
+        var totalMatching = ReferenceEquals(visible, filtered) ? stats.Total : await filtered.CountAsync(cancellationToken);
+        if (totalMatching == 0)
+            return new CustomerListDto([], 0, 1, pageSize, stats, napOptions, planOptions, summary.ContainsSample, router?.Mode);
+
         var totalPages = Math.Max(1, (int)Math.Ceiling(totalMatching / (double)pageSize));
         var page = Math.Clamp(query.Page, 1, totalPages);
 
@@ -78,7 +87,7 @@ internal sealed class CustomerQueries(NetoraDbContext db, IOptions<AttachmentOpt
                     c.Status, c.RouterProfile, c.PppoeRemoteAddress, c.PppoeLocalAddress) ?? "Unavailable"))
             .ToList();
 
-        return new CustomerListDto(items, totalMatching, page, pageSize, stats, napOptions, planOptions, containsSample, router?.Mode);
+        return new CustomerListDto(items, totalMatching, page, pageSize, stats, napOptions, planOptions, summary.ContainsSample, router?.Mode);
     }
 
     public async Task<CustomerFormOptionsDto> GetFormOptionsAsync(bool includeManagerOnly, CancellationToken cancellationToken)
