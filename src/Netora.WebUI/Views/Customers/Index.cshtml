@@ -155,13 +155,17 @@
                                 <a class="action-btn" href="/diagnostics?customerId=@c.Id" title="Diagnostics" aria-label="Diagnostics for @c.PppoeUsername"><svg class="icon"><use href="#pulse" /></svg></a>
                                 @if (c.CanDeletePppoe)
                                 {
-                                    <a class="btn btn-danger" href="/pppoe/@c.Id/delete?from=customers"
-                                       aria-label="Delete PPPoE account for @c.Name" title="Delete PPPoE account">Delete PPPoE</a>
+                                    <a class="action-btn danger" href="/pppoe/@c.Id/delete?from=customers"
+                                       aria-label="Delete PPPoE account for @c.Name" data-tooltip="Delete PPPoE">
+                                        <svg class="icon" aria-hidden="true"><use href="#wifi-off" /></svg>
+                                    </a>
                                 }
                                 @if (User.IsInRole("Manager"))
                                 {
-                                    <a class="btn btn-danger" href="/customers/@c.Id/delete"
-                                       aria-label="Delete customer @c.Name">Delete Customer</a>
+                                    <a class="action-btn danger" href="/customers/@c.Id/delete"
+                                       aria-label="Delete customer @c.Name" data-tooltip="Delete Customer">
+                                        <svg class="icon" aria-hidden="true"><use href="#user-delete" /></svg>
+                                    </a>
                                 }
                             </div>
                         </td>

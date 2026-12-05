@@ -404,6 +404,26 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
     padding-inline-start: .8rem;
 }
 .customers-table .action-btn { width: 29px; height: 29px; }
+.action-btn[data-tooltip] { position: relative; }
+.action-btn[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    inset-block-end: 100%;
+    inset-inline-end: 0;
+    z-index: 1;
+    padding: .25rem .5rem;
+    border-radius: var(--control-radius);
+    background: var(--ink);
+    color: var(--surface);
+    font-size: .75rem;
+    line-height: 1.5;
+    white-space: nowrap;
+    visibility: hidden;
+}
+@media (hover: hover) {
+    .action-btn[data-tooltip]:hover::after { visibility: visible; }
+}
+.action-btn[data-tooltip]:focus-visible::after { visibility: visible; }
 .action-btn { text-decoration: none; }
 [data-bs-theme="dark"] :where(.customer-link:hover, .th-sort:hover, .detail-breadcrumb a, a.profile:hover .profile-name) {
     color: var(--action-ink);
