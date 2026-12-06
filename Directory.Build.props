@@ -1,0 +1,9 @@
+<Project>
+  <!-- C# Dev Kit 11.12.6 injects a .NET 10 task into terminal builds. MSBuild 17 cannot load it. -->
+  <PropertyGroup Condition="'$(MSBuildRuntimeType)' == 'Core'
+                            and $([MSBuild]::VersionLessThan('$(MSBuildVersion)', '18.0'))
+                            and '$(EnableProjectDataOnBuild)' == 'true'
+                            and $(CustomAfterMicrosoftCommonTargets.EndsWith('Microsoft.NET.ProjectData.targets'))">
+    <EnableProjectDataOnBuild>false</EnableProjectDataOnBuild>
+  </PropertyGroup>
+</Project>
